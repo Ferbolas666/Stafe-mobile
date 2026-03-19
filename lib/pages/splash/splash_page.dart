@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 
-class SplashPage extends StatefulWidget {   // ✅ StatefulWidget
+class SplashPage extends StatefulWidget {
+  // ✅ StatefulWidget
   const SplashPage({super.key});
 
   @override
@@ -19,10 +20,6 @@ class _SplashPageState extends State<SplashPage> {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: CircularProgressIndicator(),
-      ),
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
