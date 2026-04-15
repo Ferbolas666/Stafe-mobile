@@ -24,6 +24,14 @@ class _HistoricoPageState extends State<HistoricoPage> {
   String _filtroData = 'todos';
   int _filtroStatus = 3;
 
+  // ==================== NOVO MÉTODO ====================
+  String _getTituloFiltros() {
+    String statusText = _statusMap[_filtroStatus] ?? 'Todos';
+    String periodoText = _filtrosData[_filtroData] ?? 'Todos os dias';
+    return '$statusText • $periodoText';
+  }
+  // =====================================================
+
   void _mostrarImagemAmpliada(Uint8List bytes) {
     showDialog(
       context: context,
@@ -145,137 +153,137 @@ class _HistoricoPageState extends State<HistoricoPage> {
     if (!mounted) return;
     setState(() => _loading = true);
 
-    print('🔵 _carregarHistorico - INÍCIO'); // <-- LINHA 133
+    print('🔵 _carregarHistorico - INÍCIO');
     print(
       '🔵 _carregarHistorico - _filtroData: $_filtroData, _filtroStatus: $_filtroStatus',
-    ); // <-- LINHA 134
+    );
 
     try {
+      // 🔥 OBTÉM O TOKEN E O CÓDIGO DO CLIENTE LOGADO
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final token = auth.token;
+      final codCliente = auth.codCliente; // 🔥 NOVO
+
+      if (codCliente == null) {
+        print('⚠️ codCliente não encontrado no AuthProvider');
+        _mostrarErro('Cliente não identificado. Faça login novamente.');
+        return;
+      }
+
+      print('🔑 Token: $token');
+      print('👤 codCliente: $codCliente'); // 🔥 NOVO
+
       List<String> whereConditions = ["iv.cancelado = 'N'"];
       List<dynamic> params = [];
+
+      // 🔥 ADICIONA FILTRO POR COD_CLIENTE (usando a tabela vendas)
+      whereConditions.add("v.cod_cliente = \$${params.length + 1}");
+      params.add(codCliente);
+
       whereConditions.add("iv.status = \$${params.length + 1}");
       params.add(_filtroStatus);
 
-      print(
-        '🔵 _carregarHistorico - params iniciais: $params',
-      ); // <-- LINHA 141
+      print('🔵 _carregarHistorico - params iniciais: $params');
 
       if (_filtroData != 'todos') {
         if (_filtroData == 'hoje') {
           whereConditions.add("DATE(iv.data_pedido) = CURRENT_DATE");
-          print(
-            '🔵 _carregarHistorico - filtro HOJE aplicado',
-          ); // <-- LINHA 146
+          print('🔵 _carregarHistorico - filtro HOJE aplicado');
         } else if (_filtroData == 'semana') {
           whereConditions.add(
             "iv.data_pedido >= CURRENT_DATE - INTERVAL '7 days'",
           );
-          print(
-            '🔵 _carregarHistorico - filtro SEMANA aplicado',
-          ); // <-- LINHA 151
+          print('🔵 _carregarHistorico - filtro SEMANA aplicado');
         } else if (_filtroData == 'mes') {
           whereConditions.add(
             "iv.data_pedido >= CURRENT_DATE - INTERVAL '30 days'",
           );
-          print('🔵 _carregarHistorico - filtro MÊS aplicado'); // <-- LINHA 156
+          print('🔵 _carregarHistorico - filtro MÊS aplicado');
         }
       }
 
       String whereClause = whereConditions.join(" AND ");
-      print(
-        '🔵 _carregarHistorico - whereClause: $whereClause',
-      ); // <-- LINHA 161
-      print('🔵 _carregarHistorico - params finais: $params'); // <-- LINHA 162
-
-      // PEGAR TOKEN DO AUTH PROVIDER
-      final auth = Provider.of<AuthProvider>(context, listen: false);
-      final token = auth.token;
-      print('🔑 Token: $token'); // <-- LINHA 167
+      print('🔵 _carregarHistorico - whereClause: $whereClause');
+      print('🔵 _carregarHistorico - params finais: $params');
 
       final response = await http.post(
         Uri.parse("https://santaferefeicoes.com.br/api/query"),
         headers: {
           "Content-Type": "application/json",
-          if (token != null) "Authorization": "Bearer $token", // <-- LINHA 174
+          if (token != null) "Authorization": "Bearer $token",
         },
         body: jsonEncode({
           "query":
               '''
-      SELECT 
-        iv.cod_venda,
-        iv.status,
-        iv.data_pedido,
-        iv.hora,
-        iv.local,
-        iv.imagem_cliente,
-        iv.imagem_pedido,
-        iv.imagem_pedido_2,
-        iv.imagem_pedido_3,
-        iv.hora_foto,
-        iv.local_foto,
-        iv.avaliacao,
-        iv.avaliacao_observacao,
-        v.data as data_venda,
-        MIN(iv.cod_itens_venda) as cod_itens_venda,
-        COUNT(iv.cod_itens_venda) as total_itens,
-        SUM(iv.qtde) as total_quantidade,
-        SUM(iv.valor_total) as valor_total_pedido,
-        STRING_AGG(p.descricao, ', ' ORDER BY iv.cod_itens_venda) as produtos_nomes,
-        c.nome as nome_cliente
-      FROM itens_vendas iv
-      JOIN produtos p ON iv.cod_produto = p.cod_produto
-      JOIN vendas v ON iv.cod_venda = v.cod_venda
-      JOIN clientes c ON v.cod_cliente = c.cod_cliente
-      WHERE $whereClause
-      GROUP BY 
-        iv.cod_venda,
-        iv.status,
-        iv.data_pedido,
-        iv.hora,
-        iv.local,
-        iv.imagem_cliente,
-        iv.imagem_pedido,
-        iv.imagem_pedido_2,
-        iv.imagem_pedido_3,
-        iv.hora_foto,
-        iv.local_foto,
-        iv.avaliacao,
-        iv.avaliacao_observacao,
-        v.data,
-        c.nome
-      ORDER BY iv.data_pedido DESC, iv.cod_venda DESC
-    ''',
+          SELECT 
+            iv.cod_venda,
+            iv.status,
+            iv.data_pedido,
+            iv.hora,
+            iv.local,
+            iv.imagem_cliente,
+            iv.imagem_pedido,
+            iv.imagem_pedido_2,
+            iv.imagem_pedido_3,
+            iv.hora_foto,
+            iv.local_foto,
+            iv.avaliacao,
+            iv.avaliacao_observacao,
+            v.data as data_venda,
+            MIN(iv.cod_itens_venda) as cod_itens_venda,
+            COUNT(iv.cod_itens_venda) as total_itens,
+            SUM(iv.qtde) as total_quantidade,
+            SUM(iv.valor_total) as valor_total_pedido,
+            STRING_AGG(p.descricao, ', ' ORDER BY iv.cod_itens_venda) as produtos_nomes,
+            c.nome as nome_cliente
+          FROM itens_vendas iv
+          JOIN produtos p ON iv.cod_produto = p.cod_produto
+          JOIN vendas v ON iv.cod_venda = v.cod_venda
+          JOIN clientes c ON v.cod_cliente = c.cod_cliente
+          WHERE $whereClause
+          GROUP BY 
+            iv.cod_venda,
+            iv.status,
+            iv.data_pedido,
+            iv.hora,
+            iv.local,
+            iv.imagem_cliente,
+            iv.imagem_pedido,
+            iv.imagem_pedido_2,
+            iv.imagem_pedido_3,
+            iv.hora_foto,
+            iv.local_foto,
+            iv.avaliacao,
+            iv.avaliacao_observacao,
+            v.data,
+            c.nome
+          ORDER BY iv.data_pedido DESC, iv.cod_venda DESC
+        ''',
           "params": params,
         }),
       );
 
-      print(
-        '📥 _carregarHistorico - Status: ${response.statusCode}',
-      ); // <-- LINHA 224
-      print(
-        '📥 _carregarHistorico - Resposta: ${response.body}',
-      ); // <-- LINHA 225
+      print('📥 _carregarHistorico - Status: ${response.statusCode}');
+      print('📥 _carregarHistorico - Resposta: ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         print(
           '✅ _carregarHistorico - Dados recebidos: ${data['data']?.length ?? 0} registros',
-        ); // <-- LINHA 229
+        );
         setState(() {
           _pedidos = List<Map<String, dynamic>>.from(data['data'] ?? []);
         });
       } else {
-        print(
-          '❌ _carregarHistorico - Erro HTTP: ${response.statusCode}',
-        ); // <-- LINHA 234
+        print('❌ _carregarHistorico - Erro HTTP: ${response.statusCode}');
         _mostrarErro('Erro ao carregar histórico: ${response.statusCode}');
       }
     } catch (e) {
-      print('❌ _carregarHistorico - Exceção: $e'); // <-- LINHA 238
+      print('❌ _carregarHistorico - Exceção: $e');
       _mostrarErro('Erro de conexão: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
-      print('🔵 _carregarHistorico - FIM'); // <-- LINHA 242
+      print('🔵 _carregarHistorico - FIM');
     }
   }
 
@@ -1044,9 +1052,25 @@ class _HistoricoPageState extends State<HistoricoPage> {
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text(
-          'Histórico de Pedidos',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Histórico de Pedidos',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              _getTituloFiltros(),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.normal,
+              ),
+            ),
+          ],
         ),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,

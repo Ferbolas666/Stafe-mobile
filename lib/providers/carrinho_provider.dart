@@ -52,18 +52,26 @@ class CarrinhoProvider extends ChangeNotifier {
       _itens[index]['quantidade'] =
           (_itens[index]['quantidade'] ?? 1) + quantidade;
     } else {
-      // Novo item
+      // Novo item – inclui todos os campos necessários
       _itens.add({
         ...produto,
         'quantidade': quantidade,
         'preco': preco,
         'cod_grupo': codGrupo,
         'nome_grupo': nomeGrupo,
-        'funcionarios': <int>[], // IDs dos funcionários selecionados
-        'funcionarios_nomes': <String>[], // NOMES dos funcionários selecionados
+        // Campos originais (unificados)
+        'funcionarios': <int>[],
+        'funcionarios_nomes': <String>[],
+        // Novos campos separados para Campo e Restaurante
+        'funcionarios_campo': <int>[],
+        'funcionarios_campo_nomes': <String>[],
+        'funcionarios_restaurante': <int>[],
+        'funcionarios_restaurante_nomes': <String>[],
+        // Dados de consumo
         'local': null,
         'observacao': null,
         'data_pedido': null,
+        'horario_consumo': null,
         'adicionado_em': DateTime.now().toIso8601String(),
       });
     }
@@ -127,9 +135,9 @@ class CarrinhoProvider extends ChangeNotifier {
     }
   }
 
-  // ============ FUNCIONÁRIOS (IDs e NOMES) ============
+  // ============ FUNCIONÁRIOS (versão antiga, unificada) ============
+  // Mantida para compatibilidade com outras partes do código
 
-  /// Retorna a lista de IDs dos funcionários selecionados para um produto
   List<int> getFuncionariosSelecionados(int codProduto) {
     final item = _itens.firstWhere(
       (i) => i['cod_produto'] == codProduto,
@@ -138,7 +146,6 @@ class CarrinhoProvider extends ChangeNotifier {
     return item.isNotEmpty ? List<int>.from(item['funcionarios'] ?? []) : [];
   }
 
-  /// Retorna a lista de NOMES dos funcionários selecionados para um produto
   List<String> getFuncionariosNomesSelecionados(int codProduto) {
     final item = _itens.firstWhere(
       (i) => i['cod_produto'] == codProduto,
@@ -149,7 +156,6 @@ class CarrinhoProvider extends ChangeNotifier {
         : [];
   }
 
-  /// Atualiza os funcionários (IDs e nomes) para um produto específico
   void atualizarFuncionarios(
     int codProduto,
     List<int> ids,
@@ -160,7 +166,79 @@ class CarrinhoProvider extends ChangeNotifier {
       _itens[index]['funcionarios'] = ids;
       _itens[index]['funcionarios_nomes'] = nomes;
       notifyListeners();
-      print('👥 Funcionários atualizados: $nomes');
+      print('👥 Funcionários atualizados (unificado): $nomes');
+    }
+  }
+
+  // ============ FUNCIONÁRIOS CAMPO ============
+
+  List<int> getFuncionariosCampo(int codProduto) {
+    final item = _itens.firstWhere(
+      (i) => i['cod_produto'] == codProduto,
+      orElse: () => {},
+    );
+    return item.isNotEmpty
+        ? List<int>.from(item['funcionarios_campo'] ?? [])
+        : [];
+  }
+
+  List<String> getFuncionariosCampoNomes(int codProduto) {
+    final item = _itens.firstWhere(
+      (i) => i['cod_produto'] == codProduto,
+      orElse: () => {},
+    );
+    return item.isNotEmpty
+        ? List<String>.from(item['funcionarios_campo_nomes'] ?? [])
+        : [];
+  }
+
+  void atualizarFuncionariosCampo(
+    int codProduto,
+    List<int> ids,
+    List<String> nomes,
+  ) {
+    final index = _itens.indexWhere((i) => i['cod_produto'] == codProduto);
+    if (index != -1) {
+      _itens[index]['funcionarios_campo'] = ids;
+      _itens[index]['funcionarios_campo_nomes'] = nomes;
+      notifyListeners();
+      print('👥 Funcionários CAMPO atualizados: $nomes');
+    }
+  }
+
+  // ============ FUNCIONÁRIOS RESTAURANTE ============
+
+  List<int> getFuncionariosRestaurante(int codProduto) {
+    final item = _itens.firstWhere(
+      (i) => i['cod_produto'] == codProduto,
+      orElse: () => {},
+    );
+    return item.isNotEmpty
+        ? List<int>.from(item['funcionarios_restaurante'] ?? [])
+        : [];
+  }
+
+  List<String> getFuncionariosRestauranteNomes(int codProduto) {
+    final item = _itens.firstWhere(
+      (i) => i['cod_produto'] == codProduto,
+      orElse: () => {},
+    );
+    return item.isNotEmpty
+        ? List<String>.from(item['funcionarios_restaurante_nomes'] ?? [])
+        : [];
+  }
+
+  void atualizarFuncionariosRestaurante(
+    int codProduto,
+    List<int> ids,
+    List<String> nomes,
+  ) {
+    final index = _itens.indexWhere((i) => i['cod_produto'] == codProduto);
+    if (index != -1) {
+      _itens[index]['funcionarios_restaurante'] = ids;
+      _itens[index]['funcionarios_restaurante_nomes'] = nomes;
+      notifyListeners();
+      print('👥 Funcionários RESTAURANTE atualizados: $nomes');
     }
   }
 
@@ -171,14 +249,28 @@ class CarrinhoProvider extends ChangeNotifier {
     String local,
     String observacao,
     DateTime dataPedido,
+    String horario,
   ) {
     final index = _itens.indexWhere((i) => i['cod_produto'] == codProduto);
     if (index != -1) {
       _itens[index]['local'] = local;
       _itens[index]['observacao'] = observacao;
       _itens[index]['data_pedido'] = dataPedido.toIso8601String();
+      _itens[index]['horario_consumo'] = horario;
       notifyListeners();
-      print('📝 Dados de consumo salvos para produto $codProduto');
+      print(
+        '📝 Dados de consumo salvos para produto $codProduto (horário: $horario)',
+      );
+    }
+  }
+
+  // ============ JUSTIFICATIVA DE EXCESSO ============
+
+  void salvarJustificativaExcesso(int codProduto, String justificativa) {
+    final index = _itens.indexWhere((i) => i['cod_produto'] == codProduto);
+    if (index != -1) {
+      _itens[index]['justificativa_excesso'] = justificativa;
+      notifyListeners();
     }
   }
 
@@ -205,8 +297,20 @@ class CarrinhoProvider extends ChangeNotifier {
         print(
           '   Subtotal: R\$${(item['preco'] * item['quantidade']).toStringAsFixed(2)}',
         );
-        print('   Funcionários IDs: ${item['funcionarios']}');
-        print('   Funcionários Nomes: ${item['funcionarios_nomes']}');
+        print('   Funcionários IDs (unificado): ${item['funcionarios']}');
+        print(
+          '   Funcionários Nomes (unificado): ${item['funcionarios_nomes']}',
+        );
+        print('   Funcionários CAMPO IDs: ${item['funcionarios_campo']}');
+        print(
+          '   Funcionários CAMPO Nomes: ${item['funcionarios_campo_nomes']}',
+        );
+        print(
+          '   Funcionários RESTAURANTE IDs: ${item['funcionarios_restaurante']}',
+        );
+        print(
+          '   Funcionários RESTAURANTE Nomes: ${item['funcionarios_restaurante_nomes']}',
+        );
         print('   Local: ${item['local']}');
         print('   Observação: ${item['observacao']}');
         print('   Data pedido: ${item['data_pedido']}');

@@ -960,36 +960,32 @@ class _ProdutosPageState extends State<ProdutosPage> {
     }
   }
 
-  void _salvarFuncionariosConsumo(
-    int codProduto,
-    List<int> funcionariosSelecionados,
-    List<Map<String, dynamic>> funcionarios,
-  ) {
-    print('Salvando funcionários consumo:');
-    print('Produto: $codProduto');
-    print('Funcionários selecionados: $funcionariosSelecionados');
+  void _salvarFuncionariosConsumo({
+    required int codProduto,
+    required List<int> idsCampo,
+    required List<String> nomesCampo,
+    required List<int> idsRestaurante,
+    required List<String> nomesRestaurante,
+  }) {
+    print('Salvando funcionários consumo para produto $codProduto');
+    print('Campo: $idsCampo -> $nomesCampo');
+    print('Restaurante: $idsRestaurante -> $nomesRestaurante');
 
-    // Obter nomes dos funcionários selecionados
-    final nomesSelecionados = funcionariosSelecionados.map((id) {
-      final funcionario = funcionarios.firstWhere(
-        (f) => f['cod_funcionario'] == id,
-        orElse: () => {'nome': 'Desconhecido'},
-      );
-      return funcionario['nome'];
-    }).toList();
+    // Garante que o mapa para este produto exista
+    if (dadosConsumoPorProduto[codProduto] == null) {
+      dadosConsumoPorProduto[codProduto] = {};
+    }
 
-    print('Nomes: $nomesSelecionados');
+    // Agora podemos atribuir com segurança
+    dadosConsumoPorProduto[codProduto]!['funcionarios_campo_ids'] = idsCampo;
+    dadosConsumoPorProduto[codProduto]!['funcionarios_campo_nomes'] =
+        nomesCampo;
+    dadosConsumoPorProduto[codProduto]!['funcionarios_restaurante_ids'] =
+        idsRestaurante;
+    dadosConsumoPorProduto[codProduto]!['funcionarios_restaurante_nomes'] =
+        nomesRestaurante;
 
-    // Aqui você pode implementar a lógica para salvar no banco de dados
-    // Exemplo:
-    // funcionariosConsumoList.add({
-    //   'cod_produto': codProduto,
-    //   'funcionarios_ids': funcionariosSelecionados,
-    //   'funcionarios_nomes': nomesSelecionados,
-    //   'data_registro': DateTime.now().toIso8601String(),
-    // });
-
-    // Mostrar confirmação
+    final total = idsCampo.length + idsRestaurante.length;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -997,9 +993,9 @@ class _ProdutosPageState extends State<ProdutosPage> {
             Icon(Icons.check_circle, color: Colors.white, size: 20),
             const SizedBox(width: 8),
             Text(
-              funcionariosSelecionados.isEmpty
+              total == 0
                   ? 'Nenhum funcionário selecionado'
-                  : '${funcionariosSelecionados.length} funcionário(s) selecionado(s)',
+                  : 'Campo: ${idsCampo.length} | Restaurante: ${idsRestaurante.length}',
             ),
           ],
         ),
@@ -1011,23 +1007,37 @@ class _ProdutosPageState extends State<ProdutosPage> {
     );
   }
 
-  // FUNÇÃO PARA ADICIONAR AO CARRINHO (VERSÃO SIMPLIFICADA)
   void _adicionarAoCarrinho(
     Map<String, dynamic> produto,
     int quantidade,
     double preco,
   ) {
-    final dadosSalvos = dadosConsumoPorProduto[produto['cod_produto']];
+    final dados = dadosConsumoPorProduto[produto['cod_produto']] ?? {};
 
+    // Recupera as listas de funcionários salvas separadamente
+    final idsCampo = dados['funcionarios_campo_ids'] as List<int>? ?? [];
+    final nomesCampo = dados['funcionarios_campo_nomes'] as List<String>? ?? [];
+    final idsRestaurante =
+        dados['funcionarios_restaurante_ids'] as List<int>? ?? [];
+    final nomesRestaurante =
+        dados['funcionarios_restaurante_nomes'] as List<String>? ?? [];
+
+    // Agora adiciona ao carrinho passando todos os campos
     context.read<CarrinhoProvider>().adicionarItem(
       produto: {
         ...produto,
-        'data_pedido': dadosSalvos != null
-            ? dadosSalvos['data_pedido']
-            : DateTime.now().toIso8601String(),
-        'local': dadosSalvos != null ? dadosSalvos['local'] : null,
-        'observacao': dadosSalvos != null ? dadosSalvos['observacao'] : null,
-        'funcionarios': [],
+        'data_pedido': dados['data_pedido'] ?? DateTime.now().toIso8601String(),
+        'local': dados['local'],
+        'observacao': dados['observacao'],
+        'horario_consumo': dados['horario_consumo'],
+        // Campos de funcionários separados
+        'funcionarios_campo': idsCampo,
+        'funcionarios_campo_nomes': nomesCampo,
+        'funcionarios_restaurante': idsRestaurante,
+        'funcionarios_restaurante_nomes': nomesRestaurante,
+        // Campos antigos (opcional, para compatibilidade)
+        'funcionarios': [...idsCampo, ...idsRestaurante],
+        'funcionarios_nomes': [...nomesCampo, ...nomesRestaurante],
       },
       quantidade: quantidade,
       preco: preco,
@@ -1036,12 +1046,10 @@ class _ProdutosPageState extends State<ProdutosPage> {
     );
 
     final total = preco * quantidade;
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '$quantidade x R\$${preco.toStringAsFixed(2)} = '
-          'R\$${total.toStringAsFixed(2)}',
+          '$quantidade x R\$${preco.toStringAsFixed(2)} = R\$${total.toStringAsFixed(2)}',
         ),
         duration: const Duration(seconds: 2),
       ),
@@ -1088,6 +1096,12 @@ class _ProdutosPageState extends State<ProdutosPage> {
   Widget _buildProdutoCard(Map<String, dynamic> produto, BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final bool podeVerPreco = authProvider.podeVerPreco;
+
+    // Formatação de moeda brasileira
+    final NumberFormat realFormat = NumberFormat.currency(
+      locale: 'pt_BR',
+      symbol: 'R\$',
+    );
 
     // CONVERSÃO da imagem do produto (se houver)
     Uint8List? imagemBytes;
@@ -1159,6 +1173,8 @@ class _ProdutosPageState extends State<ProdutosPage> {
               children: [
                 // COLUNA ESQUERDA com imagem e botões inferiores
                 Stack(
+                  clipBehavior:
+                      Clip.none, // Permite que a badge saia do container
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1204,9 +1220,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   ),
                           ),
                         ),
-
                         const SizedBox(height: 8),
-
                         // BOTÕES INFERIORES ESQUERDA
                         SizedBox(
                           width: 75,
@@ -1217,7 +1231,11 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 width: double.infinity,
                                 child: TextButton(
                                   onPressed: () {
-                                    _mostrarDadosConsumo(context, produto);
+                                    _mostrarDadosConsumo(
+                                      context,
+                                      produto,
+                                      authProvider.codCliente!,
+                                    );
                                   },
                                   style: TextButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
@@ -1252,9 +1270,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   ),
                                 ),
                               ),
-
                               const SizedBox(height: 3),
-
                               // BOTÃO FUNCIONÁRIO CONSUMO
                               SizedBox(
                                 width: double.infinity,
@@ -1300,12 +1316,11 @@ class _ProdutosPageState extends State<ProdutosPage> {
                         ),
                       ],
                     ),
-
                     // BADGE COM A QUANTIDADE (se já estiver no carrinho)
                     if (jaNoCarrinho)
                       Positioned(
-                        top: -4,
-                        right: -4,
+                        top: -8,
+                        right: -8,
                         child: Container(
                           width: 24,
                           height: 24,
@@ -1325,7 +1340,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             child: Text(
                               quantidadeNoCarrinho.toString(),
                               style: GoogleFonts.poppins(
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
                               ),
@@ -1335,9 +1350,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                       ),
                   ],
                 ),
-
                 const SizedBox(width: 12),
-
                 // INFORMAÇÕES DO PRODUTO
                 Expanded(
                   child: Column(
@@ -1354,9 +1367,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-
                       const SizedBox(height: 6),
-
                       // PREÇO - SÓ MOSTRA SE PODE VER
                       if (podeVerPreco) ...[
                         Row(
@@ -1374,7 +1385,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 border: Border.all(color: primaryBorderColor),
                               ),
                               child: Text(
-                                'R\$${preco.toStringAsFixed(2)}',
+                                realFormat.format(preco), // R$ 1.217,70
                                 style: GoogleFonts.poppins(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -1382,9 +1393,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 ),
                               ),
                             ),
-
                             const SizedBox(width: 6),
-
                             // INDICADOR "JÁ NO CARRINHO" (Pill verde)
                             if (jaNoCarrinho)
                               Container(
@@ -1424,7 +1433,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                         ),
                         const SizedBox(height: 6),
                       ],
-
                       // UNIDADE (Pill cinza)
                       if (produto['unidade'] != null)
                         Container(
@@ -1461,7 +1469,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             ],
                           ),
                         ),
-
                       // QUANTIDADE NO CARRINHO (se já estiver)
                       if (jaNoCarrinho)
                         Container(
@@ -1490,7 +1497,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                               Flexible(
                                 child: Text(
                                   podeVerPreco
-                                      ? 'Qtd: $quantidadeNoCarrinho • Total: R\$${(preco * quantidadeNoCarrinho).toStringAsFixed(2)}'
+                                      ? 'Qtd: $quantidadeNoCarrinho • Total: ${realFormat.format(preco * quantidadeNoCarrinho)}'
                                       : 'Qtd: $quantidadeNoCarrinho',
                                   style: GoogleFonts.poppins(
                                     fontSize: 10,
@@ -1504,15 +1511,19 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             ],
                           ),
                         ),
-
                       const SizedBox(height: 10),
-
                       // BOTÃO ADICIONAR AO CARRINHO
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           onPressed: () {
-                            _mostrarDialogQuantidade(context, produto, preco);
+                            _mostrarDialogQuantidade(
+                              context,
+                              produto,
+                              preco,
+                              quantidadeAtual:
+                                  quantidadeNoCarrinho, // passa a quantidade atual
+                            );
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: jaNoCarrinho
@@ -1563,6 +1574,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
   Future<void> _mostrarDadosConsumo(
     BuildContext context,
     Map<String, dynamic> produto,
+    int codCliente,
   ) async {
     final int codProduto = produto['cod_produto'];
 
@@ -1584,31 +1596,24 @@ class _ProdutosPageState extends State<ProdutosPage> {
       dadosIniciais = dadosConsumoPorProduto[codProduto];
     }
 
-    // Carrega os locais de entrega do banco
+    // Dentro de _mostrarDadosConsumo, antes de carregar os locais:
+
     List<Map<String, dynamic>> locaisEntrega = [];
     String? localSelecionado;
 
     try {
       final PostgresService postgresService = PostgresService();
+      // 🔥 Filtro pelo cod_cliente (agora usa o parâmetro recebido)
       locaisEntrega = await postgresService.executeQuery(
-        "SELECT descricao, cod_cidade, numero, bairro, obs FROM clientes_cobranca ORDER BY descricao",
+        "SELECT descricao, cod_cidade, numero, bairro, obs FROM clientes_cobranca WHERE cod_cliente = \$1 ORDER BY descricao",
+        [codCliente],
       );
     } catch (e) {
       print('Erro ao carregar locais de entrega: $e');
-      locaisEntrega = [
-        {
-          'descricao': 'Fazenda Principal',
-          'numero': 'S/N',
-          'bairro': 'Zona Rural',
-        },
-        {'descricao': 'Galpão de Estoque', 'numero': '100', 'bairro': 'Centro'},
-      ];
+      locaisEntrega = []; // ou fallback vazio
     }
 
-    // ✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
     // DETERMINAR A DATA MÍNIMA PERMITIDA
-    // ✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
-
     DateTime dataMinimaPermitida;
 
     // Se já passou do horário limite, a data mínima é AMANHÃ
@@ -1654,11 +1659,10 @@ class _ProdutosPageState extends State<ProdutosPage> {
           }
         }
 
-        // DECLARAÇÃO DA DATA AQUI (ANTES do StatefulBuilder)
+        // DECLARAÇÃO DA DATA
         DateTime dataPedido;
         if (dadosIniciais != null && dadosIniciais['data_pedido'] != null) {
           final dataSalva = DateTime.parse(dadosIniciais['data_pedido']);
-          // Verifica se a data salva é anterior à data mínima permitida
           if (dataSalva.isBefore(dataMinimaPermitida)) {
             dataPedido = dataMinimaPermitida;
             print(
@@ -1671,8 +1675,17 @@ class _ProdutosPageState extends State<ProdutosPage> {
           dataPedido = dataMinimaPermitida;
         }
 
+        // HORÁRIO DE CONSUMO (fixo) - AGORA FORA DO StatefulBuilder
+        String? horarioSelecionado;
+
+        // Busca horário salvo nos dados iniciais
+        if (dadosIniciais != null && dadosIniciais['horario_consumo'] != null) {
+          horarioSelecionado = dadosIniciais['horario_consumo'];
+        }
+
         return StatefulBuilder(
           builder: (context, setState) {
+            // NÃO declare mais 'horarioSelecionado' aqui!
             return Dialog(
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(
@@ -1693,16 +1706,16 @@ class _ProdutosPageState extends State<ProdutosPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Cabeçalho - Pill vermelho (padrão)
+                        // Cabeçalho - Pill vermelho
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2), // primaryBgColor
+                            color: const Color(0xFFFEF2F2),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: const Color(0xFFFECACA),
                               width: 1.5,
-                            ), // primaryBorderColor
+                            ),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1711,16 +1724,14 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 Icons.feed,
                                 color: Color(0xFFBE123C),
                                 size: 22,
-                              ), // primaryTextColor
+                              ),
                               const SizedBox(width: 8),
                               Text(
                                 'Dados Consumo',
                                 style: GoogleFonts.poppins(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w600,
-                                  color: const Color(
-                                    0xFFBE123C,
-                                  ), // primaryTextColor
+                                  color: const Color(0xFFBE123C),
                                 ),
                               ),
                             ],
@@ -1729,16 +1740,16 @@ class _ProdutosPageState extends State<ProdutosPage> {
 
                         const SizedBox(height: 16),
 
-                        // INFO DO PRODUTO - Pill azul (em rota)
+                        // INFO DO PRODUTO - Pill azul
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0F9FF), // blueBgColor
+                            color: const Color(0xFFF0F9FF),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: const Color(0xFFE0F2FE),
                               width: 1.5,
-                            ), // blueBorderColor
+                            ),
                           ),
                           child: Row(
                             children: [
@@ -1750,13 +1761,13 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: const Color(0xFFE0F2FE),
-                                  ), // blueBorderColor
+                                  ),
                                 ),
                                 child: Icon(
                                   Icons.shopping_bag,
                                   color: const Color(0xFF0369A1),
                                   size: 18,
-                                ), // blueTextColor
+                                ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -1769,25 +1780,19 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                         fontSize: 11,
                                         color: const Color(
                                           0xFF0369A1,
-                                        ).withOpacity(0.7), // blueTextColor
+                                        ).withOpacity(0.7),
                                       ),
                                     ),
-                                    const SizedBox(
-                                      height: 4,
-                                    ), // Adicionei um pequeno espaçamento
+                                    const SizedBox(height: 4),
                                     Text(
                                       produto['descricao'] ?? 'Produto',
                                       style: GoogleFonts.poppins(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w500,
-                                        color: const Color(
-                                          0xFF0369A1,
-                                        ), // blueTextColor
+                                        color: const Color(0xFF0369A1),
                                       ),
-                                      maxLines:
-                                          3, // Mudei de 1 para 3 linhas máximas
-                                      overflow: TextOverflow
-                                          .ellipsis, // Se ainda não couber, mostra "..."
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ],
                                 ),
@@ -1798,24 +1803,20 @@ class _ProdutosPageState extends State<ProdutosPage> {
 
                         const SizedBox(height: 16),
 
-                        // DATA DO PEDIDO - Pill verde (ativo/portal) COM AVISO SE HORÁRIO PASSOU
+                        // DATA DO PEDIDO - Pill verde/laranja
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: _horarioPassado
-                                ? const Color(
-                                    0xFFFFFBEB,
-                                  ) // Laranja claro se horário passou
-                                : const Color(
-                                    0xFFECFDF5,
-                                  ), // Verde claro se ainda disponível
+                                ? const Color(0xFFFFFBEB)
+                                : const Color(0xFFECFDF5),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: _horarioPassado
-                                  ? const Color(0xFFFEF3C7) // Borda laranja
-                                  : const Color(0xFFD1FAE5), // Borda verde
+                                  ? const Color(0xFFFEF3C7)
+                                  : const Color(0xFFD1FAE5),
                               width: 1.5,
-                            ), // activeBorderColor
+                            ),
                           ),
                           child: Column(
                             children: [
@@ -1823,14 +1824,11 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 children: [
                                   Icon(
                                     _horarioPassado
-                                        ? Icons
-                                              .warning_amber_rounded // Ícone de aviso
-                                        : Icons.calendar_today, // Ícone normal
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.calendar_today,
                                     color: _horarioPassado
-                                        ? const Color(
-                                            0xFF92400E,
-                                          ) // Laranja escuro
-                                        : const Color(0xFF047857), // Verde
+                                        ? const Color(0xFF92400E)
+                                        : const Color(0xFF047857),
                                     size: 20,
                                   ),
                                   const SizedBox(width: 12),
@@ -1878,17 +1876,16 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                     ),
                                     child: TextButton(
                                       onPressed: () async {
-                                        final DateTime?
-                                        dataSelecionada = await showDatePicker(
-                                          context: context,
-                                          locale: const Locale('pt', 'BR'),
-                                          initialDate: dataPedido,
-                                          firstDate:
-                                              dataMinimaPermitida, // Data mínima baseada no horário
-                                          lastDate: DateTime.now().add(
-                                            const Duration(days: 365),
-                                          ),
-                                        );
+                                        final DateTime? dataSelecionada =
+                                            await showDatePicker(
+                                              context: context,
+                                              locale: const Locale('pt', 'BR'),
+                                              initialDate: dataPedido,
+                                              firstDate: dataMinimaPermitida,
+                                              lastDate: DateTime.now().add(
+                                                const Duration(days: 365),
+                                              ),
+                                            );
                                         if (dataSelecionada != null) {
                                           setState(
                                             () => dataPedido = dataSelecionada,
@@ -1915,8 +1912,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   ),
                                 ],
                               ),
-
-                              // AVISO SE HORÁRIO JÁ PASSOU
                               if (_horarioPassado)
                                 Container(
                                   margin: const EdgeInsets.only(top: 8),
@@ -1954,15 +1949,13 @@ class _ProdutosPageState extends State<ProdutosPage> {
 
                         const SizedBox(height: 16),
 
-                        // Campo LOCAL com Dropdown (SELECT)
+                        // LOCAL DE ENTREGA (Dropdown)
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFFDA4AF).withOpacity(
-                                  0.2,
-                                ), // inputRingColor - AGORA NÃO É CONSTANTE
+                                color: const Color(0xFFFDA4AF).withOpacity(0.2),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -1972,7 +1965,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             decoration: InputDecoration(
                               labelText: 'Local de Entrega',
                               labelStyle: GoogleFonts.poppins(
-                                color: const Color(0xFF0369A1), // blueTextColor
+                                color: const Color(0xFF0369A1),
                                 fontWeight: FontWeight.w500,
                               ),
                               filled: true,
@@ -1982,7 +1975,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 borderSide: BorderSide(
                                   color: const Color(0xFFE0F2FE),
                                   width: 1.5,
-                                ), // blueBorderColor
+                                ),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -1991,14 +1984,14 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                     0xFFFB7185,
                                   ).withOpacity(0.6),
                                   width: 2,
-                                ), // inputFocusBorderColor
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide(
                                   color: const Color(0xFFE0F2FE),
                                   width: 1.5,
-                                ), // blueBorderColor
+                                ),
                               ),
                               prefixIcon: Container(
                                 margin: const EdgeInsets.all(8),
@@ -2006,7 +1999,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   Icons.location_on,
                                   color: Color(0xFF0369A1),
                                   size: 20,
-                                ), // blueTextColor
+                                ),
                               ),
                               contentPadding: const EdgeInsets.symmetric(
                                 vertical: 12,
@@ -2017,8 +2010,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                               child: Theme(
                                 data: Theme.of(context).copyWith(
                                   brightness: Brightness.light,
-                                  canvasColor:
-                                      Colors.white, // FUNDO do menu aberto
+                                  canvasColor: Colors.white,
                                   cardColor: Colors.white,
                                   dialogBackgroundColor: Colors.white,
                                   textTheme: Theme.of(context).textTheme.apply(
@@ -2031,8 +2023,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   isExpanded: true,
                                   isDense: false,
                                   menuMaxHeight: 300,
-                                  dropdownColor: Colors
-                                      .white, // <- fundo branco do dropdown
+                                  dropdownColor: Colors.white,
                                   icon: const Icon(
                                     Icons.arrow_drop_down,
                                     color: Color(0xFF0369A1),
@@ -2068,29 +2059,40 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                           "${local['descricao']}, ${local['numero']} - ${local['bairro']}";
                                       return DropdownMenuItem<String>(
                                         value: enderecoCompleto,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              local['descricao'] ??
-                                                  'Sem descrição',
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w500,
-                                                color: const Color(0xFF0369A1),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8.0,
+                                          ), // 🔥 espaçamento vertical entre itens
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                local['descricao'] ??
+                                                    'Sem descrição',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: const Color(
+                                                    0xFF0369A1,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              "${local['numero']} - ${local['bairro']}",
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 12,
-                                                color: const Color(0xFF334155),
+                                              const SizedBox(
+                                                height: 4,
+                                              ), // pequeno espaço entre os textos
+                                              Text(
+                                                "${local['numero']} - ${local['bairro']}",
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 12,
+                                                  color: const Color(
+                                                    0xFF334155,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       );
                                     }).toList(),
@@ -2101,93 +2103,163 @@ class _ProdutosPageState extends State<ProdutosPage> {
                           ),
                         ),
 
-                        // Campo para digitar outro local (aparece se selecionar "Outro local...")
-                        if (localSelecionado == 'OUTRO')
-                          const SizedBox(height: 16),
-                        if (localSelecionado == 'OUTRO')
-                          Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFFDA4AF).withOpacity(
-                                    0.2,
-                                  ), // inputRingColor - AGORA NÃO É CONSTANTE
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: TextField(
-                              autofocus: true,
-                              decoration: InputDecoration(
-                                labelText: 'Digite o local',
-                                labelStyle: GoogleFonts.poppins(
-                                  color: const Color(
-                                    0xFF0369A1,
-                                  ), // blueTextColor
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: const Color(0xFFE0F2FE),
-                                    width: 1.5,
-                                  ), // blueBorderColor
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: const Color(
-                                      0xFFFB7185,
-                                    ).withOpacity(0.6),
-                                    width: 2,
-                                  ), // inputFocusBorderColor
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: const Color(0xFFE0F2FE),
-                                    width: 1.5,
-                                  ), // blueBorderColor
-                                ),
-                                prefixIcon: Container(
-                                  margin: const EdgeInsets.all(8),
-                                  child: const Icon(
-                                    Icons.edit_location,
-                                    color: Color(0xFF0369A1),
-                                    size: 20,
-                                  ), // blueTextColor
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                  horizontal: 16,
-                                ),
-                              ),
-                              style: GoogleFonts.poppins(
-                                color: const Color(0xFF0369A1),
-                              ), // blueTextColor
-                              onChanged: (value) {
-                                setState(() {
-                                  localSelecionado = value;
-                                });
-                              },
-                            ),
-                          ),
-
                         const SizedBox(height: 16),
 
-                        // Campo OBSERVAÇÃO
+                        // HORÁRIO DE CONSUMO (Dropdown com horários fixos)
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFFDA4AF).withOpacity(
-                                  0.2,
-                                ), // inputRingColor - AGORA NÃO É CONSTANTE
+                                color: const Color(0xFFFDA4AF).withOpacity(0.2),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Horário de Consumo',
+                              labelStyle: GoogleFonts.poppins(
+                                color: const Color(0xFF0369A1),
+                                fontWeight: FontWeight.w500,
+                              ),
+                              filled: true,
+                              fillColor: Colors.white,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: const Color(0xFFE0F2FE),
+                                  width: 1.5,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: const Color(
+                                    0xFFFB7185,
+                                  ).withOpacity(0.6),
+                                  width: 2,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: const Color(0xFFE0F2FE),
+                                  width: 1.5,
+                                ),
+                              ),
+                              prefixIcon: Container(
+                                margin: const EdgeInsets.all(8),
+                                child: const Icon(
+                                  Icons.access_time,
+                                  color: Color(0xFF0369A1),
+                                  size: 20,
+                                ),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                                horizontal: 16,
+                              ),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: Theme(
+                                data: Theme.of(context).copyWith(
+                                  brightness: Brightness.light,
+                                  canvasColor: Colors.white,
+                                  cardColor: Colors.white,
+                                  dialogBackgroundColor: Colors.white,
+                                  textTheme: Theme.of(context).textTheme.apply(
+                                    bodyColor: Colors.black,
+                                    displayColor: Colors.black,
+                                  ),
+                                ),
+                                child: DropdownButton<String>(
+                                  value:
+                                      horarioSelecionado, // agora usa variável externa
+                                  isExpanded: true,
+                                  isDense: false,
+                                  menuMaxHeight: 300,
+                                  dropdownColor: Colors.white,
+                                  icon: const Icon(
+                                    Icons.arrow_drop_down,
+                                    color: Color(0xFF0369A1),
+                                  ),
+                                  iconSize: 24,
+                                  elevation: 8,
+                                  borderRadius: BorderRadius.circular(12),
+                                  hint: Text(
+                                    'Selecione um horário',
+                                    style: GoogleFonts.poppins(
+                                      color: const Color(
+                                        0xFF334155,
+                                      ).withOpacity(0.7),
+                                    ),
+                                  ),
+                                  onChanged: (String? novoHorario) {
+                                    horarioSelecionado = novoHorario;
+                                    setState(
+                                      () {},
+                                    ); // força reconstrução para mostrar o valor
+                                  },
+                                  items: [
+                                    DropdownMenuItem<String>(
+                                      value: '',
+                                      child: Text(
+                                        'Nenhum horário selecionado',
+                                        style: GoogleFonts.poppins(
+                                          color: const Color(0xFF334155),
+                                        ),
+                                      ),
+                                    ),
+                                    ...[
+                                      '04:00',
+                                      '04:30',
+                                      '05:00',
+                                      '05:30',
+                                      '06:00',
+                                      '06:30',
+                                      '07:00',
+                                      '07:30',
+                                      '08:00',
+                                      '08:30',
+                                      '09:00',
+                                      '09:30',
+                                      '10:00',
+                                      '10:30',
+                                      '11:00',
+                                      '11:30',
+                                      '12:00',
+                                      '13:00',
+                                      '18:00',
+                                    ].map((horario) {
+                                      return DropdownMenuItem<String>(
+                                        value: horario,
+                                        child: Text(
+                                          horario,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            color: const Color(0xFF0369A1),
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // CAMPO OBSERVAÇÃO
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFDA4AF).withOpacity(0.2),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -2200,7 +2272,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             decoration: InputDecoration(
                               labelText: 'Observação',
                               labelStyle: GoogleFonts.poppins(
-                                color: const Color(0xFF0369A1), // blueTextColor
+                                color: const Color(0xFF0369A1),
                                 fontWeight: FontWeight.w500,
                               ),
                               filled: true,
@@ -2210,7 +2282,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 borderSide: BorderSide(
                                   color: const Color(0xFFE0F2FE),
                                   width: 1.5,
-                                ), // blueBorderColor
+                                ),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -2219,14 +2291,14 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                     0xFFFB7185,
                                   ).withOpacity(0.6),
                                   width: 2,
-                                ), // inputFocusBorderColor
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide(
                                   color: const Color(0xFFE0F2FE),
                                   width: 1.5,
-                                ), // blueBorderColor
+                                ),
                               ),
                               prefixIcon: Container(
                                 margin: const EdgeInsets.all(8),
@@ -2234,7 +2306,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   Icons.notes,
                                   color: Color(0xFF0369A1),
                                   size: 20,
-                                ), // blueTextColor
+                                ),
                               ),
                               contentPadding: const EdgeInsets.symmetric(
                                 vertical: 16,
@@ -2244,26 +2316,28 @@ class _ProdutosPageState extends State<ProdutosPage> {
                             ),
                             style: GoogleFonts.poppins(
                               color: const Color(0xFF0369A1),
-                            ), // blueTextColor
+                            ),
                           ),
                         ),
 
                         const SizedBox(height: 16),
 
-                        // RESUMO DOS DADOS PREENCHIDOS - Pill azul (em rota)
+                        // RESUMO DOS DADOS PREENCHIDOS
                         if ((localSelecionado != null &&
                                 localSelecionado!.isNotEmpty &&
                                 localSelecionado != 'OUTRO') ||
+                            (horarioSelecionado != null &&
+                                horarioSelecionado!.isNotEmpty) ||
                             observacaoController.text.isNotEmpty)
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF0F9FF), // blueBgColor
+                              color: const Color(0xFFF0F9FF),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: const Color(0xFFE0F2FE),
                                 width: 1.5,
-                              ), // blueBorderColor
+                              ),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2274,16 +2348,14 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                       Icons.summarize,
                                       color: Color(0xFF0369A1),
                                       size: 16,
-                                    ), // blueTextColor
+                                    ),
                                     const SizedBox(width: 6),
                                     Text(
                                       'Resumo dos Dados:',
                                       style: GoogleFonts.poppins(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: const Color(
-                                          0xFF0369A1,
-                                        ), // blueTextColor
+                                        color: const Color(0xFF0369A1),
                                       ),
                                     ),
                                   ],
@@ -2300,16 +2372,38 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                           Icons.location_on,
                                           size: 12,
                                           color: Color(0xFF0369A1),
-                                        ), // blueTextColor
+                                        ),
                                         const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
                                             'Local: $localSelecionado',
                                             style: GoogleFonts.poppins(
                                               fontSize: 12,
-                                              color: const Color(
-                                                0xFF0369A1,
-                                              ), // blueTextColor
+                                              color: const Color(0xFF0369A1),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (horarioSelecionado != null &&
+                                    horarioSelecionado!.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.access_time,
+                                          size: 12,
+                                          color: Color(0xFF0369A1),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Horário: $horarioSelecionado',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 12,
+                                              color: const Color(0xFF0369A1),
                                             ),
                                           ),
                                         ),
@@ -2327,7 +2421,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                           Icons.notes,
                                           size: 12,
                                           color: Color(0xFF0369A1),
-                                        ), // blueTextColor
+                                        ),
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
@@ -2335,9 +2429,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                           'Obs: ${observacaoController.text}',
                                           style: GoogleFonts.poppins(
                                             fontSize: 12,
-                                            color: const Color(
-                                              0xFF0369A1,
-                                            ), // blueTextColor
+                                            color: const Color(0xFF0369A1),
                                           ),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
@@ -2345,710 +2437,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                       ),
                                     ],
                                   ),
-                              ],
-                            ),
-                          ),
-
-                        const SizedBox(height: 16),
-
-                        // Botões
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Container(
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: const Color(0xFFE2E8F0),
-                                  ), // grayBorderColor
-                                ),
-                                child: TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(
-                                      0xFF334155,
-                                    ), // grayTextColor
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'Cancelar',
-                                    style: GoogleFonts.poppins(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Container(
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(
-                                        0xFFDC3B40,
-                                      ).withOpacity(0.3), // primaryColor
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    String localFinal = '';
-                                    if (localSelecionado == 'OUTRO') {
-                                      // Pega o texto digitado
-                                      localFinal = localSelecionado ?? '';
-                                    } else {
-                                      localFinal = localSelecionado ?? '';
-                                    }
-
-                                    _salvarDadosConsumo(
-                                      codProduto,
-                                      localFinal,
-                                      observacaoController.text,
-                                      dataPedido,
-                                    );
-                                    Navigator.pop(context);
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(
-                                      0xFFDC3B40,
-                                    ), // primaryColor
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.save, size: 18),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Salvar',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _salvarDadosConsumo(
-    int codProduto,
-    String local,
-    String observacao,
-    DateTime dataPedido,
-  ) {
-    context.read<CarrinhoProvider>().salvarDadosConsumo(
-      codProduto,
-      local,
-      observacao,
-      dataPedido,
-    );
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: const [
-            Icon(Icons.check_circle, color: Colors.white, size: 20),
-            SizedBox(width: 8),
-            Text('Dados salvos!'),
-          ],
-        ),
-        backgroundColor: Color(0xFF10B981),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(10)),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _mostrarFuncionarioConsumo(
-    BuildContext context,
-    Map<String, dynamic> produto,
-  ) async {
-    print(
-      '🔵 [FuncionarioConsumo] Iniciando para produto: ${produto['descricao']}',
-    );
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final codCliente = authProvider.codCliente;
-    print('🔵 [FuncionarioConsumo] codCliente: $codCliente');
-
-    if (codCliente == null) {
-      print('🔴 [FuncionarioConsumo] Erro: codCliente nulo');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cliente não identificado'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    List<Map<String, dynamic>> funcionarios = [];
-    List<int> funcionariosSelecionados = [];
-    bool selecionarTodos = false;
-
-    try {
-      print('🔵 [FuncionarioConsumo] Executando query...');
-      final postgresService = PostgresService();
-      funcionarios = await postgresService.executeQuery(
-        '''
-      SELECT 
-        cod_usuario AS cod_funcionario, 
-        nome 
-      FROM usuarios 
-      WHERE cod_cliente = \$1 
-        AND consumidor = 'S' 
-      ORDER BY nome
-      ''',
-        [codCliente],
-      );
-      print(
-        '🟢 [FuncionarioConsumo] Query executada com sucesso. Funcionários carregados: ${funcionarios.length}',
-      );
-      print('🟢 [FuncionarioConsumo] Dados: $funcionarios');
-    } catch (e) {
-      print('🔴 [FuncionarioConsumo] Erro ao carregar funcionários: $e');
-      funcionarios = [];
-    }
-
-    final int codProduto = produto['cod_produto'];
-    print('🔵 [FuncionarioConsumo] codProduto: $codProduto');
-
-    funcionariosSelecionados = context
-        .read<CarrinhoProvider>()
-        .getFuncionariosSelecionados(codProduto);
-    print(
-      '🔵 [FuncionarioConsumo] Selecionados inicialmente: $funcionariosSelecionados',
-    );
-
-    selecionarTodos =
-        funcionarios.isNotEmpty &&
-        funcionariosSelecionados.length == funcionarios.length;
-    print('🔵 [FuncionarioConsumo] selecionarTodos: $selecionarTodos');
-
-    try {
-      showDialog(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 24,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: double.infinity,
-                  maxHeight: MediaQuery.of(context).size.height * 0.9,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // CABEÇALHO
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFFEF3C7),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.people,
-                                color: Color(0xFF92400E),
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Funcionários Consumo',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF92400E),
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // INFO DO PRODUTO
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFFEF3C7),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(0xFFFEF3C7),
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.shopping_bag,
-                                  color: Color(0xFF92400E),
-                                  size: 18,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Produto:',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 10,
-                                        color: const Color(
-                                          0xFF92400E,
-                                        ).withOpacity(0.7),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      produto['descricao'] ?? 'Produto',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        color: const Color(0xFF92400E),
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // SELETOR TODOS
-                        if (funcionarios.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEF3C7),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFFDE68A),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Transform.scale(
-                                  scale: 1.0,
-                                  child: Checkbox(
-                                    value: selecionarTodos,
-                                    onChanged: (bool? value) {
-                                      setState(() {
-                                        selecionarTodos = value ?? false;
-                                        if (selecionarTodos) {
-                                          funcionariosSelecionados =
-                                              funcionarios
-                                                  .map(
-                                                    (f) =>
-                                                        f['cod_funcionario']
-                                                            as int,
-                                                  )
-                                                  .toList();
-                                        } else {
-                                          funcionariosSelecionados.clear();
-                                        }
-                                      });
-                                    },
-                                    activeColor: const Color(0xFFF59E0B),
-                                    checkColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    'Selecionar Todos',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF92400E),
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: const Color(0xFFF59E0B),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${funcionariosSelecionados.length}/${funcionarios.length}',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF92400E),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        const SizedBox(height: 12),
-
-                        // LISTA DE FUNCIONÁRIOS
-                        if (funcionarios.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              children: [
-                                const Icon(
-                                  Icons.people_outline,
-                                  size: 40,
-                                  color: Color(0xFFCBD5E1),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Nenhum funcionário disponível',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    color: const Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          Column(
-                            children: funcionarios.map((funcionario) {
-                              final isSelected = funcionariosSelecionados
-                                  .contains(funcionario['cod_funcionario']);
-
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 6),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? const Color(0xFFFFFBEB)
-                                      : Colors.white,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? const Color(0xFFF59E0B)
-                                        : const Color(0xFFE2E8F0),
-                                    width: isSelected ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () {
-                                      setState(() {
-                                        if (isSelected) {
-                                          funcionariosSelecionados.remove(
-                                            funcionario['cod_funcionario'],
-                                          );
-                                        } else {
-                                          funcionariosSelecionados.add(
-                                            funcionario['cod_funcionario'],
-                                          );
-                                        }
-                                        selecionarTodos =
-                                            funcionarios.isNotEmpty &&
-                                            funcionariosSelecionados.length ==
-                                                funcionarios.length;
-                                      });
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 36,
-                                            height: 36,
-                                            decoration: BoxDecoration(
-                                              color: isSelected
-                                                  ? const Color(0xFFFEF3C7)
-                                                  : const Color(0xFFF1F5F9),
-                                              borderRadius:
-                                                  BorderRadius.circular(18),
-                                              border: Border.all(
-                                                color: isSelected
-                                                    ? const Color(0xFFF59E0B)
-                                                    : const Color(0xFFCBD5E1),
-                                              ),
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                (funcionario['nome'] as String)
-                                                        .isNotEmpty
-                                                    ? funcionario['nome'][0]
-                                                    : '?',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: isSelected
-                                                      ? const Color(0xFF92400E)
-                                                      : const Color(0xFF475569),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  funcionario['nome'] ??
-                                                      'Sem nome',
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: isSelected
-                                                        ? const Color(
-                                                            0xFF92400E,
-                                                          )
-                                                        : const Color(
-                                                            0xFF1E293B,
-                                                          ),
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.visible,
-                                                  maxLines: 2,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Transform.scale(
-                                            scale: 1.1,
-                                            child: Checkbox(
-                                              value: isSelected,
-                                              onChanged: (bool? value) {
-                                                setState(() {
-                                                  if (value == true) {
-                                                    funcionariosSelecionados.add(
-                                                      funcionario['cod_funcionario'],
-                                                    );
-                                                  } else {
-                                                    funcionariosSelecionados.remove(
-                                                      funcionario['cod_funcionario'],
-                                                    );
-                                                  }
-                                                  selecionarTodos =
-                                                      funcionarios.isNotEmpty &&
-                                                      funcionariosSelecionados
-                                                              .length ==
-                                                          funcionarios.length;
-                                                });
-                                              },
-                                              activeColor: const Color(
-                                                0xFFF59E0B,
-                                              ),
-                                              checkColor: Colors.white,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-
-                        const SizedBox(height: 12),
-
-                        // RESUMO DOS SELECIONADOS
-                        if (funcionariosSelecionados.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFFEF3C7),
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.checklist,
-                                      color: Color(0xFF92400E),
-                                      size: 14,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        'Funcionários Selecionados:',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: const Color(0xFF92400E),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 4,
-                                  runSpacing: 4,
-                                  children: funcionariosSelecionados.map((id) {
-                                    final funcionario = funcionarios.firstWhere(
-                                      (f) => f['cod_funcionario'] == id,
-                                      orElse: () => {'nome': 'Desconhecido'},
-                                    );
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: const Color(0xFFF59E0B),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 16,
-                                            height: 16,
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFFEF3C7),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                (funcionario['nome'] as String)
-                                                        .isNotEmpty
-                                                    ? funcionario['nome'][0]
-                                                    : '?',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: const Color(
-                                                    0xFF92400E,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              funcionario['nome']?.split(
-                                                    ' ',
-                                                  )[0] ??
-                                                  'Func.',
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 10,
-                                                color: const Color(0xFF92400E),
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
                               ],
                             ),
                           ),
@@ -3107,54 +2495,22 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 ),
                                 child: ElevatedButton(
                                   onPressed: () {
-                                    print(
-                                      '🟢 [FuncionarioConsumo] Botão Salvar pressionado',
-                                    );
+                                    String localFinal = '';
+                                    if (localSelecionado == 'OUTRO') {
+                                      localFinal = localSelecionado ?? '';
+                                    } else {
+                                      localFinal = localSelecionado ?? '';
+                                    }
 
-                                    // 🔥 CORREÇÃO: Extrair os nomes dos funcionários selecionados
-                                    final nomesSelecionados =
-                                        funcionariosSelecionados
-                                            .map((id) {
-                                              final funcionario = funcionarios
-                                                  .firstWhere(
-                                                    (f) =>
-                                                        f['cod_funcionario'] ==
-                                                        id,
-                                                    orElse: () => {'nome': ''},
-                                                  );
-                                              return funcionario['nome']
-                                                      ?.toString() ??
-                                                  '';
-                                            })
-                                            .where((nome) => nome.isNotEmpty)
-                                            .toList();
-
-                                    // Atualizar provider com os 3 argumentos
-                                    context
-                                        .read<CarrinhoProvider>()
-                                        .atualizarFuncionarios(
-                                          codProduto,
-                                          funcionariosSelecionados,
-                                          nomesSelecionados,
-                                        );
-
-                                    print(
-                                      '🟢 [FuncionarioConsumo] Atualizado no provider com nomes: $nomesSelecionados',
-                                    );
-
-                                    _salvarFuncionariosConsumo(
+                                    _salvarDadosConsumo(
                                       codProduto,
-                                      funcionariosSelecionados,
-                                      funcionarios,
+                                      localFinal,
+                                      observacaoController.text,
+                                      dataPedido,
+                                      horarioSelecionado ??
+                                          '', // novo parâmetro
                                     );
-                                    print(
-                                      '🟢 [FuncionarioConsumo] _salvarFuncionariosConsumo executado',
-                                    );
-
                                     Navigator.pop(context);
-                                    print(
-                                      '🟢 [FuncionarioConsumo] Diálogo fechado',
-                                    );
                                   },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: const Color(0xFFDC3B40),
@@ -3193,25 +2549,758 @@ class _ProdutosPageState extends State<ProdutosPage> {
               ),
             );
           },
+        );
+      },
+    );
+  }
+
+  void _salvarDadosConsumo(
+    int codProduto,
+    String local,
+    String observacao,
+    DateTime dataPedido,
+    String horario,
+  ) {
+    context.read<CarrinhoProvider>().salvarDadosConsumo(
+      codProduto,
+      local,
+      observacao,
+      dataPedido,
+      horario,
+    );
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: const [
+            Icon(Icons.check_circle, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Text('Dados salvos!'),
+          ],
         ),
-      );
-      print('🟢 [FuncionarioConsumo] showDialog chamado com sucesso');
-    } catch (e) {
-      print('🔴 [FuncionarioConsumo] Erro ao mostrar diálogo: $e');
-    }
+        backgroundColor: Color(0xFF10B981),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(10)),
+        ),
+      ),
+    );
+  }
+
+Future<void> _mostrarFuncionarioConsumo(
+  BuildContext context,
+  Map<String, dynamic> produto,
+) async {
+  print('🔵 [FuncionarioConsumo] Iniciando para produto: ${produto['descricao']}');
+  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+  final codCliente = authProvider.codCliente;
+  print('🔵 [FuncionarioConsumo] codCliente: $codCliente');
+
+  if (codCliente == null) {
+    print('🔴 [FuncionarioConsumo] Erro: codCliente nulo');
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Cliente não identificado'),
+        backgroundColor: Colors.red,
+      ),
+    );
+    return;
+  }
+
+  List<Map<String, dynamic>> funcionarios = [];
+  List<int> selecionadosCampo = [];
+  List<int> selecionadosRestaurante = [];
+  bool selecionarTodosCampo = false;
+  bool selecionarTodosRestaurante = false;
+
+  try {
+    print('🔵 [FuncionarioConsumo] Executando query...');
+    final postgresService = PostgresService();
+    funcionarios = await postgresService.executeQuery(
+      '''
+      SELECT 
+        cod_usuario AS cod_funcionario, 
+        nome 
+      FROM usuarios 
+      WHERE cod_cliente = \$1 
+        AND consumidor = 'S' 
+      ORDER BY nome
+      ''',
+      [codCliente],
+    );
+    print('🟢 [FuncionarioConsumo] Query executada com sucesso. Funcionários carregados: ${funcionarios.length}');
+  } catch (e) {
+    print('🔴 [FuncionarioConsumo] Erro ao carregar funcionários: $e');
+    funcionarios = [];
+  }
+
+  final int codProduto = produto['cod_produto'];
+
+  // 🔥 CARREGA AS SELEÇÕES SALVAS (se existirem)
+  final dados = dadosConsumoPorProduto[codProduto];
+  if (dados != null) {
+    selecionadosCampo = List<int>.from(dados['funcionarios_campo_ids'] ?? []);
+    selecionadosRestaurante = List<int>.from(dados['funcionarios_restaurante_ids'] ?? []);
+  } else {
+    selecionadosCampo = [];
+    selecionadosRestaurante = [];
+  }
+
+  try {
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          // Atualiza flags "selecionar todos"
+          selecionarTodosCampo = funcionarios.isNotEmpty &&
+              selecionadosCampo.length == funcionarios.length;
+          selecionarTodosRestaurante = funcionarios.isNotEmpty &&
+              selecionadosRestaurante.length == funcionarios.length;
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: double.infinity,
+                maxHeight: MediaQuery.of(context).size.height * 0.9,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // CABEÇALHO
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.people, color: Color(0xFF92400E), size: 20),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Funcionários Consumo',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF92400E),
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // INFO DO PRODUTO
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFFEF3C7)),
+                            ),
+                            child: const Icon(Icons.shopping_bag, color: Color(0xFF92400E), size: 18),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Produto:',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    color: const Color(0xFF92400E).withOpacity(0.7),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  produto['descricao'] ?? 'Produto',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: const Color(0xFF92400E),
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // ========== DUAS ABAS ==========
+                    Expanded(
+                      child: DefaultTabController(
+                        length: 2,
+                        child: Column(
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: TabBar(
+                                indicator: BoxDecoration(
+                                  color: const Color(0xFFF59E0B),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                indicatorSize: TabBarIndicatorSize.tab,
+                                labelColor: Colors.white,
+                                unselectedLabelColor: const Color(0xFF92400E),
+                                tabs: const [
+                                  Tab(text: 'Funcionários Campo'),
+                                  Tab(text: 'Funcionários Restaurante'),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Expanded(
+                              child: TabBarView(
+                                children: [
+                                  // ABA CAMPO
+                                  _buildFuncionariosList(
+                                    funcionarios,
+                                    selecionadosCampo,
+                                    selecionarTodosCampo,
+                                    Colors.orange,
+                                    (int funcionarioId, bool isSelected) {
+                                      setState(() {
+                                        if (isSelected) {
+                                          if (!selecionadosCampo.contains(funcionarioId)) {
+                                            selecionadosCampo.add(funcionarioId);
+                                          }
+                                          selecionadosRestaurante.remove(funcionarioId);
+                                        } else {
+                                          selecionadosCampo.remove(funcionarioId);
+                                        }
+                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
+                                            selecionadosCampo.length == funcionarios.length;
+                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
+                                            selecionadosRestaurante.length == funcionarios.length;
+                                      });
+                                    },
+                                    () {
+                                      setState(() {
+                                        if (selecionadosCampo.length == funcionarios.length) {
+                                          selecionadosCampo.clear();
+                                        } else {
+                                          selecionadosCampo = funcionarios.map((f) => f['cod_funcionario'] as int).toList();
+                                          selecionadosRestaurante.clear();
+                                        }
+                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
+                                            selecionadosCampo.length == funcionarios.length;
+                                        selecionarTodosRestaurante = false;
+                                      });
+                                    },
+                                  ),
+                                  // ABA RESTAURANTE
+                                  _buildFuncionariosList(
+                                    funcionarios,
+                                    selecionadosRestaurante,
+                                    selecionarTodosRestaurante,
+                                    Colors.green,
+                                    (int funcionarioId, bool isSelected) {
+                                      setState(() {
+                                        if (isSelected) {
+                                          if (!selecionadosRestaurante.contains(funcionarioId)) {
+                                            selecionadosRestaurante.add(funcionarioId);
+                                          }
+                                          selecionadosCampo.remove(funcionarioId);
+                                        } else {
+                                          selecionadosRestaurante.remove(funcionarioId);
+                                        }
+                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
+                                            selecionadosRestaurante.length == funcionarios.length;
+                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
+                                            selecionadosCampo.length == funcionarios.length;
+                                      });
+                                    },
+                                    () {
+                                      setState(() {
+                                        if (selecionadosRestaurante.length == funcionarios.length) {
+                                          selecionadosRestaurante.clear();
+                                        } else {
+                                          selecionadosRestaurante = funcionarios.map((f) => f['cod_funcionario'] as int).toList();
+                                          selecionadosCampo.clear();
+                                        }
+                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
+                                            selecionadosRestaurante.length == funcionarios.length;
+                                        selecionarTodosCampo = false;
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // ============================================
+
+                    const SizedBox(height: 16),
+                    // RESUMO DOS SELECIONADOS
+                    if (selecionadosCampo.isNotEmpty || selecionadosRestaurante.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.checklist, color: Color(0xFF92400E), size: 14),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Resumo da seleção:',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF92400E),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            if (selecionadosCampo.isNotEmpty)
+                              Text(
+                                'Campo: ${selecionadosCampo.length} funcionário(s)',
+                                style: GoogleFonts.poppins(fontSize: 11, color: Colors.orange.shade700),
+                              ),
+                            if (selecionadosRestaurante.isNotEmpty)
+                              Text(
+                                'Restaurante: ${selecionadosRestaurante.length} funcionário(s)',
+                                style: GoogleFonts.poppins(fontSize: 11, color: Colors.green.shade700),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+
+                    // BOTÕES
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFF334155),
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: Text(
+                                'Cancelar',
+                                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFDC3B40).withOpacity(0.3),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                print('🟢 [FuncionarioConsumo] Botão Salvar pressionado');
+
+                                final totalFuncionarios = selecionadosCampo.length + selecionadosRestaurante.length;
+                                final int quantidadeAtual = context.read<CarrinhoProvider>().quantidadeItem(codProduto);
+                                if (quantidadeAtual > totalFuncionarios) {
+                                  final justificativa = await _dialogoJustificativaExcesso(
+                                    context,
+                                    quantidadeAtual,
+                                    totalFuncionarios,
+                                  );
+                                  if (justificativa == null || justificativa.trim().isEmpty) return;
+                                  context.read<CarrinhoProvider>().salvarJustificativaExcesso(codProduto, justificativa);
+                                }
+
+                                // Prepara nomes
+                                final nomesCampo = selecionadosCampo.map((id) =>
+                                    funcionarios.firstWhere((f) => f['cod_funcionario'] == id)['nome'] as String).toList();
+                                final nomesRestaurante = selecionadosRestaurante.map((id) =>
+                                    funcionarios.firstWhere((f) => f['cod_funcionario'] == id)['nome'] as String).toList();
+
+                                // Atualiza CarrinhoProvider
+                                context.read<CarrinhoProvider>().atualizarFuncionariosCampo(codProduto, selecionadosCampo, nomesCampo);
+                                context.read<CarrinhoProvider>().atualizarFuncionariosRestaurante(codProduto, selecionadosRestaurante, nomesRestaurante);
+
+                                // Salva no mapa dadosConsumoPorProduto
+                                _salvarFuncionariosConsumo(
+                                  codProduto: codProduto,
+                                  idsCampo: selecionadosCampo,
+                                  nomesCampo: nomesCampo,
+                                  idsRestaurante: selecionadosRestaurante,
+                                  nomesRestaurante: nomesRestaurante,
+                                );
+
+                                print('🟢 [FuncionarioConsumo] Atualizado: Campo ${nomesCampo.length}, Restaurante ${nomesRestaurante.length}');
+
+                                Navigator.pop(context);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC3B40),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.save, size: 18),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Salvar',
+                                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  } catch (e) {
+    print('🔴 [FuncionarioConsumo] Erro ao mostrar diálogo: $e');
+  }
+}
+
+  Widget _buildFuncionariosList(
+    List<Map<String, dynamic>> funcionarios,
+    List<int> selecionados,
+    bool selecionarTodos,
+    Color corPrincipal,
+    Function(int, bool)
+    onToggleItem, // callback para marcar/desmarcar um funcionário
+    VoidCallback onToggleSelectAll, // callback para selecionar todos
+  ) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // SELETOR TODOS
+          if (funcionarios.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: corPrincipal.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: corPrincipal.withOpacity(0.5)),
+              ),
+              child: InkWell(
+                onTap: onToggleSelectAll,
+                borderRadius: BorderRadius.circular(10),
+                child: Row(
+                  children: [
+                    Transform.scale(
+                      scale: 1.0,
+                      child: Checkbox(
+                        value: selecionarTodos,
+                        onChanged: (_) => onToggleSelectAll(),
+                        activeColor: corPrincipal,
+                        checkColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Selecionar Todos',
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: corPrincipal,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: corPrincipal),
+                      ),
+                      child: Text(
+                        '${selecionados.length}/${funcionarios.length}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: corPrincipal,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 12),
+
+          // LISTA DE FUNCIONÁRIOS
+          if (funcionarios.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.people_outline,
+                    size: 40,
+                    color: Color(0xFFCBD5E1),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Nenhum funcionário disponível',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: funcionarios.length,
+              itemBuilder: (context, index) {
+                final funcionario = funcionarios[index];
+                final isSelected = selecionados.contains(
+                  funcionario['cod_funcionario'],
+                );
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? corPrincipal.withOpacity(0.1)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isSelected
+                          ? corPrincipal
+                          : const Color(0xFFE2E8F0),
+                      width: isSelected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => onToggleItem(
+                        funcionario['cod_funcionario'],
+                        !isSelected,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? corPrincipal.withOpacity(0.2)
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? corPrincipal
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  (funcionario['nome'] as String).isNotEmpty
+                                      ? funcionario['nome'][0]
+                                      : '?',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: isSelected
+                                        ? corPrincipal
+                                        : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                funcionario['nome'] ?? 'Sem nome',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: isSelected
+                                      ? corPrincipal
+                                      : const Color(0xFF1E293B),
+                                ),
+                                overflow: TextOverflow.visible,
+                                maxLines: 2,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Transform.scale(
+                              scale: 1.1,
+                              child: Checkbox(
+                                value: isSelected,
+                                onChanged: (_) => onToggleItem(
+                                  funcionario['cod_funcionario'],
+                                  !isSelected,
+                                ),
+                                activeColor: corPrincipal,
+                                checkColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  // Método auxiliar para o diálogo de justificativa
+  Future<String?> _dialogoJustificativaExcesso(
+    BuildContext context,
+    int qtdProduto,
+    int qtdFunc,
+  ) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('⚠️ Excesso de quantidade'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Você tem $qtdProduto unidade(s) deste produto, mas selecionou apenas $qtdFunc funcionário(s).',
+            ),
+            const SizedBox(height: 12),
+            const Text('Justifique o motivo do excesso (obrigatório):'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: controller,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText:
+                    'Ex: Funcionários visitantes, reposição de estoque...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, null),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Salvar mesmo assim'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _mostrarDialogQuantidade(
     BuildContext context,
     Map<String, dynamic> produto,
-    double preco,
-  ) {
+    double preco, {
+    int quantidadeAtual = 1, // 🔥 NOVO PARÂMETRO
+  }) {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final bool podeVerPreco = authProvider.podeVerPreco;
 
-    int quantidade = 1;
+    // Formatação de moeda brasileira
+    final NumberFormat realFormat = NumberFormat.currency(
+      locale: 'pt_BR',
+      symbol: 'R\$',
+    );
+
+    int quantidade = quantidadeAtual; // 🔥 USA A QUANTIDADE ATUAL
     final TextEditingController qtdController = TextEditingController(
-      text: '1',
+      text: quantidadeAtual.toString(),
     );
 
     showDialog(
@@ -3275,7 +3364,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                           ),
                         ),
 
-                        // APENAS EXIBE ESPAÇO SE PODE VER PREÇO
                         if (podeVerPreco) ...[
                           const SizedBox(height: 12),
                           Container(
@@ -3292,7 +3380,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                               ),
                             ),
                             child: Text(
-                              'R\$${preco.toStringAsFixed(2)}',
+                              realFormat.format(preco),
                               style: GoogleFonts.poppins(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -3305,7 +3393,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                           const SizedBox(height: 16),
                         ],
 
-                        // LABEL QUANTIDADE
                         Text(
                           'Quantidade',
                           style: GoogleFonts.poppins(
@@ -3320,7 +3407,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            // BOTÃO MENOS
                             Container(
                               decoration: BoxDecoration(
                                 color: lightGrayBg,
@@ -3340,8 +3426,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 },
                               ),
                             ),
-
-                            // CAMPO DE QUANTIDADE
                             Container(
                               width: 100,
                               margin: const EdgeInsets.symmetric(
@@ -3383,8 +3467,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 },
                               ),
                             ),
-
-                            // BOTÃO MAIS
                             Container(
                               decoration: BoxDecoration(
                                 color: primaryRed,
@@ -3407,7 +3489,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                           ],
                         ),
 
-                        // APENAS MOSTRA TOTAL SE PODE VER PREÇO
                         if (podeVerPreco) ...[
                           const SizedBox(height: 20),
                           Container(
@@ -3438,7 +3519,7 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      'R\$${(preco * quantidade).toStringAsFixed(2)}',
+                                      realFormat.format(preco * quantidade),
                                       style: GoogleFonts.poppins(
                                         fontSize: 17,
                                         fontWeight: FontWeight.bold,
@@ -3453,15 +3534,12 @@ class _ProdutosPageState extends State<ProdutosPage> {
                           ),
                           const SizedBox(height: 16),
                         ] else ...[
-                          // Quando não mostra preço, ajusta o espaçamento para os botões
                           const SizedBox(height: 36),
                         ],
 
-                        // BOTÕES
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            // BOTÃO CANCELAR
                             Expanded(
                               child: Container(
                                 height: 48,
@@ -3491,8 +3569,6 @@ class _ProdutosPageState extends State<ProdutosPage> {
                               ),
                             ),
                             const SizedBox(width: 12),
-
-                            // BOTÃO ADICIONAR
                             Expanded(
                               child: Container(
                                 height: 48,
@@ -3509,7 +3585,8 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                 child: ElevatedButton(
                                   onPressed: () {
                                     Navigator.pop(dialogContext);
-                                    _adicionarAoCarrinho(
+                                    // 🔥 CHAMA O MÉTODO CORRETO
+                                    _atualizarQuantidadeCarrinho(
                                       produto,
                                       quantidade,
                                       preco,
@@ -3530,12 +3607,12 @@ class _ProdutosPageState extends State<ProdutosPage> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const Icon(
-                                        Icons.add_shopping_cart,
+                                        Icons.shopping_cart_checkout,
                                         size: 18,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        'Adicionar',
+                                        'Atualizar',
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 14,
@@ -3557,6 +3634,36 @@ class _ProdutosPageState extends State<ProdutosPage> {
           },
         );
       },
+    );
+  }
+
+  void _atualizarQuantidadeCarrinho(
+    Map<String, dynamic> produto,
+    int novaQuantidade,
+    double preco,
+  ) {
+    final carrinho = context.read<CarrinhoProvider>();
+    final int codProduto = produto['cod_produto'];
+
+    // Remove o item atual
+    carrinho.removerItem(codProduto);
+
+    // Se a nova quantidade for maior que zero, adiciona usando o método já existente
+    if (novaQuantidade > 0) {
+      _adicionarAoCarrinho(produto, novaQuantidade, preco);
+    }
+
+    // Feedback visual
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          novaQuantidade > 0
+              ? 'Quantidade atualizada para $novaQuantidade'
+              : 'Item removido do carrinho',
+        ),
+        duration: const Duration(seconds: 2),
+        backgroundColor: novaQuantidade > 0 ? Colors.green : Colors.red,
+      ),
     );
   }
 
