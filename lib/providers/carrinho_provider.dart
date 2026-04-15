@@ -274,6 +274,15 @@ class CarrinhoProvider extends ChangeNotifier {
     }
   }
 
+  // 🔥 Getter para recuperar a justificativa (usado na finalização)
+  String getJustificativaExcesso(int codProduto) {
+    final item = _itens.firstWhere(
+      (i) => i['cod_produto'] == codProduto,
+      orElse: () => {},
+    );
+    return item.isNotEmpty ? (item['justificativa_excesso']?.toString() ?? '') : '';
+  }
+
   // ============ MÉTODOS DE DEBUG ============
 
   void _imprimirResumo() {

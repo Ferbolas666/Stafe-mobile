@@ -2590,455 +2590,613 @@ class _ProdutosPageState extends State<ProdutosPage> {
     );
   }
 
-Future<void> _mostrarFuncionarioConsumo(
-  BuildContext context,
-  Map<String, dynamic> produto,
-) async {
-  print('🔵 [FuncionarioConsumo] Iniciando para produto: ${produto['descricao']}');
-  final authProvider = Provider.of<AuthProvider>(context, listen: false);
-  final codCliente = authProvider.codCliente;
-  print('🔵 [FuncionarioConsumo] codCliente: $codCliente');
-
-  if (codCliente == null) {
-    print('🔴 [FuncionarioConsumo] Erro: codCliente nulo');
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Cliente não identificado'),
-        backgroundColor: Colors.red,
-      ),
+  Future<void> _mostrarFuncionarioConsumo(
+    BuildContext context,
+    Map<String, dynamic> produto,
+  ) async {
+    print(
+      '🔵 [FuncionarioConsumo] Iniciando para produto: ${produto['descricao']}',
     );
-    return;
-  }
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final codCliente = authProvider.codCliente;
+    print('🔵 [FuncionarioConsumo] codCliente: $codCliente');
 
-  List<Map<String, dynamic>> funcionarios = [];
-  List<int> selecionadosCampo = [];
-  List<int> selecionadosRestaurante = [];
-  bool selecionarTodosCampo = false;
-  bool selecionarTodosRestaurante = false;
+    if (codCliente == null) {
+      print('🔴 [FuncionarioConsumo] Erro: codCliente nulo');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cliente não identificado'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-  try {
-    print('🔵 [FuncionarioConsumo] Executando query...');
-    final postgresService = PostgresService();
-    funcionarios = await postgresService.executeQuery(
-      '''
+    List<Map<String, dynamic>> funcionarios = [];
+    List<int> selecionadosCampo = [];
+    List<int> selecionadosRestaurante = [];
+    bool selecionarTodosCampo = false;
+    bool selecionarTodosRestaurante = false;
+
+    try {
+      print('🔵 [FuncionarioConsumo] Executando query...');
+      final postgresService = PostgresService();
+      funcionarios = await postgresService.executeQuery(
+        '''
       SELECT 
         cod_usuario AS cod_funcionario, 
-        nome 
+        nome,
+        matricula
       FROM usuarios 
       WHERE cod_cliente = \$1 
         AND consumidor = 'S' 
       ORDER BY nome
       ''',
-      [codCliente],
-    );
-    print('🟢 [FuncionarioConsumo] Query executada com sucesso. Funcionários carregados: ${funcionarios.length}');
-  } catch (e) {
-    print('🔴 [FuncionarioConsumo] Erro ao carregar funcionários: $e');
-    funcionarios = [];
-  }
+        [codCliente],
+      );
+      print(
+        '🟢 [FuncionarioConsumo] Query executada com sucesso. Funcionários carregados: ${funcionarios.length}',
+      );
+    } catch (e) {
+      print('🔴 [FuncionarioConsumo] Erro ao carregar funcionários: $e');
+      funcionarios = [];
+    }
 
-  final int codProduto = produto['cod_produto'];
+    final int codProduto = produto['cod_produto'];
 
-  // 🔥 CARREGA AS SELEÇÕES SALVAS (se existirem)
-  final dados = dadosConsumoPorProduto[codProduto];
-  if (dados != null) {
-    selecionadosCampo = List<int>.from(dados['funcionarios_campo_ids'] ?? []);
-    selecionadosRestaurante = List<int>.from(dados['funcionarios_restaurante_ids'] ?? []);
-  } else {
-    selecionadosCampo = [];
-    selecionadosRestaurante = [];
-  }
+    // Carrega seleções salvas
+    final dados = dadosConsumoPorProduto[codProduto];
+    if (dados != null) {
+      selecionadosCampo = List<int>.from(dados['funcionarios_campo_ids'] ?? []);
+      selecionadosRestaurante = List<int>.from(
+        dados['funcionarios_restaurante_ids'] ?? [],
+      );
+    } else {
+      selecionadosCampo = [];
+      selecionadosRestaurante = [];
+    }
 
-  try {
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
-          // Atualiza flags "selecionar todos"
-          selecionarTodosCampo = funcionarios.isNotEmpty &&
-              selecionadosCampo.length == funcionarios.length;
-          selecionarTodosRestaurante = funcionarios.isNotEmpty &&
-              selecionadosRestaurante.length == funcionarios.length;
+    try {
+      showDialog(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setState) {
+            // Atualiza flags "selecionar todos"
+            selecionarTodosCampo =
+                funcionarios.isNotEmpty &&
+                selecionadosCampo.length == funcionarios.length;
+            selecionarTodosRestaurante =
+                funcionarios.isNotEmpty &&
+                selecionadosRestaurante.length == funcionarios.length;
 
-          return Dialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: double.infinity,
-                maxHeight: MediaQuery.of(context).size.height * 0.9,
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // CABEÇALHO
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFBEB),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.people, color: Color(0xFF92400E), size: 20),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'Funcionários Consumo',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF92400E),
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    // INFO DO PRODUTO
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFBEB),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFFEF3C7)),
-                            ),
-                            child: const Icon(Icons.shopping_bag, color: Color(0xFF92400E), size: 18),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Produto:',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    color: const Color(0xFF92400E).withOpacity(0.7),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  produto['descricao'] ?? 'Produto',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: const Color(0xFF92400E),
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // ========== DUAS ABAS ==========
-                    Expanded(
-                      child: DefaultTabController(
-                        length: 2,
-                        child: Column(
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: TabBar(
-                                indicator: BoxDecoration(
-                                  color: const Color(0xFFF59E0B),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                indicatorSize: TabBarIndicatorSize.tab,
-                                labelColor: Colors.white,
-                                unselectedLabelColor: const Color(0xFF92400E),
-                                tabs: const [
-                                  Tab(text: 'Funcionários Campo'),
-                                  Tab(text: 'Funcionários Restaurante'),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Expanded(
-                              child: TabBarView(
-                                children: [
-                                  // ABA CAMPO
-                                  _buildFuncionariosList(
-                                    funcionarios,
-                                    selecionadosCampo,
-                                    selecionarTodosCampo,
-                                    Colors.orange,
-                                    (int funcionarioId, bool isSelected) {
-                                      setState(() {
-                                        if (isSelected) {
-                                          if (!selecionadosCampo.contains(funcionarioId)) {
-                                            selecionadosCampo.add(funcionarioId);
-                                          }
-                                          selecionadosRestaurante.remove(funcionarioId);
-                                        } else {
-                                          selecionadosCampo.remove(funcionarioId);
-                                        }
-                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
-                                            selecionadosCampo.length == funcionarios.length;
-                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
-                                            selecionadosRestaurante.length == funcionarios.length;
-                                      });
-                                    },
-                                    () {
-                                      setState(() {
-                                        if (selecionadosCampo.length == funcionarios.length) {
-                                          selecionadosCampo.clear();
-                                        } else {
-                                          selecionadosCampo = funcionarios.map((f) => f['cod_funcionario'] as int).toList();
-                                          selecionadosRestaurante.clear();
-                                        }
-                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
-                                            selecionadosCampo.length == funcionarios.length;
-                                        selecionarTodosRestaurante = false;
-                                      });
-                                    },
-                                  ),
-                                  // ABA RESTAURANTE
-                                  _buildFuncionariosList(
-                                    funcionarios,
-                                    selecionadosRestaurante,
-                                    selecionarTodosRestaurante,
-                                    Colors.green,
-                                    (int funcionarioId, bool isSelected) {
-                                      setState(() {
-                                        if (isSelected) {
-                                          if (!selecionadosRestaurante.contains(funcionarioId)) {
-                                            selecionadosRestaurante.add(funcionarioId);
-                                          }
-                                          selecionadosCampo.remove(funcionarioId);
-                                        } else {
-                                          selecionadosRestaurante.remove(funcionarioId);
-                                        }
-                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
-                                            selecionadosRestaurante.length == funcionarios.length;
-                                        selecionarTodosCampo = funcionarios.isNotEmpty &&
-                                            selecionadosCampo.length == funcionarios.length;
-                                      });
-                                    },
-                                    () {
-                                      setState(() {
-                                        if (selecionadosRestaurante.length == funcionarios.length) {
-                                          selecionadosRestaurante.clear();
-                                        } else {
-                                          selecionadosRestaurante = funcionarios.map((f) => f['cod_funcionario'] as int).toList();
-                                          selecionadosCampo.clear();
-                                        }
-                                        selecionarTodosRestaurante = funcionarios.isNotEmpty &&
-                                            selecionadosRestaurante.length == funcionarios.length;
-                                        selecionarTodosCampo = false;
-                                      });
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // ============================================
-
-                    const SizedBox(height: 16),
-                    // RESUMO DOS SELECIONADOS
-                    if (selecionadosCampo.isNotEmpty || selecionadosRestaurante.isNotEmpty)
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 24,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: double.infinity,
+                  maxHeight: MediaQuery.of(context).size.height * 0.9,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // CABEÇALHO (inalterado)
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFFFBEB),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFEF3C7), width: 1.5),
+                          border: Border.all(
+                            color: const Color(0xFFFEF3C7),
+                            width: 1.5,
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.checklist, color: Color(0xFF92400E), size: 14),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    'Resumo da seleção:',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF92400E),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            const Icon(
+                              Icons.people,
+                              color: Color(0xFF92400E),
+                              size: 20,
                             ),
-                            const SizedBox(height: 4),
-                            if (selecionadosCampo.isNotEmpty)
-                              Text(
-                                'Campo: ${selecionadosCampo.length} funcionário(s)',
-                                style: GoogleFonts.poppins(fontSize: 11, color: Colors.orange.shade700),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Funcionários Consumo',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF92400E),
+                                ),
+                                textAlign: TextAlign.center,
                               ),
-                            if (selecionadosRestaurante.isNotEmpty)
-                              Text(
-                                'Restaurante: ${selecionadosRestaurante.length} funcionário(s)',
-                                style: GoogleFonts.poppins(fontSize: 11, color: Colors.green.shade700),
-                              ),
+                            ),
                           ],
                         ),
                       ),
-                    const SizedBox(height: 16),
-
-                    // BOTÕES
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              style: TextButton.styleFrom(
-                                foregroundColor: const Color(0xFF334155),
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: Text(
-                                'Cancelar',
-                                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
-                              ),
-                            ),
+                      const SizedBox(height: 12),
+                      // INFO DO PRODUTO (inalterado)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFFEF3C7),
+                            width: 1.5,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFDC3B40).withOpacity(0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 3),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFFFEF3C7),
                                 ),
-                              ],
-                            ),
-                            child: ElevatedButton(
-                              onPressed: () async {
-                                print('🟢 [FuncionarioConsumo] Botão Salvar pressionado');
-
-                                final totalFuncionarios = selecionadosCampo.length + selecionadosRestaurante.length;
-                                final int quantidadeAtual = context.read<CarrinhoProvider>().quantidadeItem(codProduto);
-                                if (quantidadeAtual > totalFuncionarios) {
-                                  final justificativa = await _dialogoJustificativaExcesso(
-                                    context,
-                                    quantidadeAtual,
-                                    totalFuncionarios,
-                                  );
-                                  if (justificativa == null || justificativa.trim().isEmpty) return;
-                                  context.read<CarrinhoProvider>().salvarJustificativaExcesso(codProduto, justificativa);
-                                }
-
-                                // Prepara nomes
-                                final nomesCampo = selecionadosCampo.map((id) =>
-                                    funcionarios.firstWhere((f) => f['cod_funcionario'] == id)['nome'] as String).toList();
-                                final nomesRestaurante = selecionadosRestaurante.map((id) =>
-                                    funcionarios.firstWhere((f) => f['cod_funcionario'] == id)['nome'] as String).toList();
-
-                                // Atualiza CarrinhoProvider
-                                context.read<CarrinhoProvider>().atualizarFuncionariosCampo(codProduto, selecionadosCampo, nomesCampo);
-                                context.read<CarrinhoProvider>().atualizarFuncionariosRestaurante(codProduto, selecionadosRestaurante, nomesRestaurante);
-
-                                // Salva no mapa dadosConsumoPorProduto
-                                _salvarFuncionariosConsumo(
-                                  codProduto: codProduto,
-                                  idsCampo: selecionadosCampo,
-                                  nomesCampo: nomesCampo,
-                                  idsRestaurante: selecionadosRestaurante,
-                                  nomesRestaurante: nomesRestaurante,
-                                );
-
-                                print('🟢 [FuncionarioConsumo] Atualizado: Campo ${nomesCampo.length}, Restaurante ${nomesRestaurante.length}');
-
-                                Navigator.pop(context);
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFDC3B40),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
+                              child: const Icon(
+                                Icons.shopping_bag,
+                                color: Color(0xFF92400E),
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.save, size: 18),
-                                  const SizedBox(width: 6),
                                   Text(
-                                    'Salvar',
-                                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
+                                    'Produto:',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      color: const Color(
+                                        0xFF92400E,
+                                      ).withOpacity(0.7),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    produto['descricao'] ?? 'Produto',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: const Color(0xFF92400E),
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
                             ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // ========== DUAS ABAS ==========
+                      Expanded(
+                        child: DefaultTabController(
+                          length: 2,
+                          child: Column(
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: TabBar(
+                                  indicator: BoxDecoration(
+                                    color: const Color(0xFFF59E0B),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  indicatorSize: TabBarIndicatorSize.tab,
+                                  labelColor: Colors.white,
+                                  unselectedLabelColor: const Color(0xFF92400E),
+                                  tabs: const [
+                                    Tab(text: 'Funcionários Campo'),
+                                    Tab(text: 'Funcionários Restaurante'),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: TabBarView(
+                                  children: [
+                                    // ABA CAMPO
+                                    _buildFuncionariosList(
+                                      funcionarios,
+                                      selecionadosCampo,
+                                      selecionarTodosCampo,
+                                      Colors.orange,
+                                      (int funcionarioId, bool isSelected) {
+                                        setState(() {
+                                          if (isSelected) {
+                                            if (!selecionadosCampo.contains(
+                                              funcionarioId,
+                                            )) {
+                                              selecionadosCampo.add(
+                                                funcionarioId,
+                                              );
+                                            }
+                                            selecionadosRestaurante.remove(
+                                              funcionarioId,
+                                            );
+                                          } else {
+                                            selecionadosCampo.remove(
+                                              funcionarioId,
+                                            );
+                                          }
+                                          selecionarTodosCampo =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosCampo.length ==
+                                                  funcionarios.length;
+                                          selecionarTodosRestaurante =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosRestaurante.length ==
+                                                  funcionarios.length;
+                                        });
+                                      },
+                                      () {
+                                        setState(() {
+                                          if (selecionadosCampo.length ==
+                                              funcionarios.length) {
+                                            selecionadosCampo.clear();
+                                          } else {
+                                            selecionadosCampo = funcionarios
+                                                .map(
+                                                  (f) =>
+                                                      f['cod_funcionario']
+                                                          as int,
+                                                )
+                                                .toList();
+                                            selecionadosRestaurante.clear();
+                                          }
+                                          selecionarTodosCampo =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosCampo.length ==
+                                                  funcionarios.length;
+                                          selecionarTodosRestaurante = false;
+                                        });
+                                      },
+                                    ),
+                                    // ABA RESTAURANTE
+                                    _buildFuncionariosList(
+                                      funcionarios,
+                                      selecionadosRestaurante,
+                                      selecionarTodosRestaurante,
+                                      Colors.green,
+                                      (int funcionarioId, bool isSelected) {
+                                        setState(() {
+                                          if (isSelected) {
+                                            if (!selecionadosRestaurante
+                                                .contains(funcionarioId)) {
+                                              selecionadosRestaurante.add(
+                                                funcionarioId,
+                                              );
+                                            }
+                                            selecionadosCampo.remove(
+                                              funcionarioId,
+                                            );
+                                          } else {
+                                            selecionadosRestaurante.remove(
+                                              funcionarioId,
+                                            );
+                                          }
+                                          selecionarTodosRestaurante =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosRestaurante.length ==
+                                                  funcionarios.length;
+                                          selecionarTodosCampo =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosCampo.length ==
+                                                  funcionarios.length;
+                                        });
+                                      },
+                                      () {
+                                        setState(() {
+                                          if (selecionadosRestaurante.length ==
+                                              funcionarios.length) {
+                                            selecionadosRestaurante.clear();
+                                          } else {
+                                            selecionadosRestaurante =
+                                                funcionarios
+                                                    .map(
+                                                      (f) =>
+                                                          f['cod_funcionario']
+                                                              as int,
+                                                    )
+                                                    .toList();
+                                            selecionadosCampo.clear();
+                                          }
+                                          selecionarTodosRestaurante =
+                                              funcionarios.isNotEmpty &&
+                                              selecionadosRestaurante.length ==
+                                                  funcionarios.length;
+                                          selecionarTodosCampo = false;
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+
+                      // ============================================
+                      const SizedBox(height: 16),
+                      // RESUMO DOS SELECIONADOS (inalterado - continua mostrando apenas nomes sem matrícula para não poluir)
+                      if (selecionadosCampo.isNotEmpty ||
+                          selecionadosRestaurante.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFFEF3C7),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.checklist,
+                                    color: Color(0xFF92400E),
+                                    size: 14,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Resumo da seleção:',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: const Color(0xFF92400E),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              if (selecionadosCampo.isNotEmpty)
+                                Text(
+                                  'Campo: ${selecionadosCampo.length} funcionário(s)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    color: Colors.orange.shade700,
+                                  ),
+                                ),
+                              if (selecionadosRestaurante.isNotEmpty)
+                                Text(
+                                  'Restaurante: ${selecionadosRestaurante.length} funcionário(s)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    color: Colors.green.shade700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+
+                      // BOTÕES (inalterado)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              height: 48,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFF334155),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Cancelar',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Container(
+                              height: 48,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(
+                                      0xFFDC3B40,
+                                    ).withOpacity(0.3),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: ElevatedButton(
+                                onPressed: () async {
+                                  print(
+                                    '🟢 [FuncionarioConsumo] Botão Salvar pressionado',
+                                  );
+
+                                  final totalFuncionarios =
+                                      selecionadosCampo.length +
+                                      selecionadosRestaurante.length;
+                                  final int quantidadeAtual = context
+                                      .read<CarrinhoProvider>()
+                                      .quantidadeItem(codProduto);
+                                  if (quantidadeAtual > totalFuncionarios) {
+                                    final justificativa =
+                                        await _dialogoJustificativaExcesso(
+                                          context,
+                                          quantidadeAtual,
+                                          totalFuncionarios,
+                                        );
+                                    if (justificativa == null ||
+                                        justificativa.trim().isEmpty)
+                                      return;
+                                    context
+                                        .read<CarrinhoProvider>()
+                                        .salvarJustificativaExcesso(
+                                          codProduto,
+                                          justificativa,
+                                        );
+                                  }
+
+                                  // Prepara nomes com matrícula (Campo) – agora NOME primeiro
+                                  final nomesCampo = selecionadosCampo.map((
+                                    id,
+                                  ) {
+                                    final funcionario = funcionarios.firstWhere(
+                                      (f) => f['cod_funcionario'] == id,
+                                    );
+                                    final matricula =
+                                        funcionario['matricula']?.toString() ??
+                                        '';
+                                    final nome = funcionario['nome'] as String;
+                                    return matricula.isNotEmpty
+                                        ? '$nome - $matricula'
+                                        : nome;
+                                  }).toList();
+
+                                  // Prepara nomes com matrícula (Restaurante)
+                                  final nomesRestaurante =
+                                      selecionadosRestaurante.map((id) {
+                                        final funcionario = funcionarios
+                                            .firstWhere(
+                                              (f) => f['cod_funcionario'] == id,
+                                            );
+                                        final matricula =
+                                            funcionario['matricula']
+                                                ?.toString() ??
+                                            '';
+                                        final nome =
+                                            funcionario['nome'] as String;
+                                        return matricula.isNotEmpty
+                                            ? '$nome - $matricula'
+                                            : nome;
+                                      }).toList();
+                                  // Atualiza CarrinhoProvider
+                                  context
+                                      .read<CarrinhoProvider>()
+                                      .atualizarFuncionariosCampo(
+                                        codProduto,
+                                        selecionadosCampo,
+                                        nomesCampo,
+                                      );
+                                  context
+                                      .read<CarrinhoProvider>()
+                                      .atualizarFuncionariosRestaurante(
+                                        codProduto,
+                                        selecionadosRestaurante,
+                                        nomesRestaurante,
+                                      );
+
+                                  // Salva no mapa dadosConsumoPorProduto
+                                  _salvarFuncionariosConsumo(
+                                    codProduto: codProduto,
+                                    idsCampo: selecionadosCampo,
+                                    nomesCampo: nomesCampo,
+                                    idsRestaurante: selecionadosRestaurante,
+                                    nomesRestaurante: nomesRestaurante,
+                                  );
+
+                                  print(
+                                    '🟢 [FuncionarioConsumo] Atualizado: Campo ${nomesCampo.length}, Restaurante ${nomesRestaurante.length}',
+                                  );
+
+                                  Navigator.pop(context);
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFDC3B40),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.save, size: 18),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Salvar',
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
-      ),
-    );
-  } catch (e) {
-    print('🔴 [FuncionarioConsumo] Erro ao mostrar diálogo: $e');
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      print('🔴 [FuncionarioConsumo] Erro ao mostrar diálogo: $e');
+    }
   }
-}
 
   Widget _buildFuncionariosList(
     List<Map<String, dynamic>> funcionarios,
     List<int> selecionados,
     bool selecionarTodos,
     Color corPrincipal,
-    Function(int, bool)
-    onToggleItem, // callback para marcar/desmarcar um funcionário
-    VoidCallback onToggleSelectAll, // callback para selecionar todos
+    Function(int, bool) onToggleItem,
+    VoidCallback onToggleSelectAll,
   ) {
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // SELETOR TODOS
+          // SELETOR TODOS (inalterado)
           if (funcionarios.isNotEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -3137,6 +3295,12 @@ Future<void> _mostrarFuncionarioConsumo(
                 final isSelected = selecionados.contains(
                   funcionario['cod_funcionario'],
                 );
+                final matricula = funcionario['matricula']?.toString() ?? '';
+                final nome = funcionario['nome'] ?? 'Sem nome';
+                final nomeExibicao = matricula.isNotEmpty
+                    ? '$nome - $matricula'
+                    : nome;
+
                 return Container(
                   margin: const EdgeInsets.only(bottom: 6),
                   decoration: BoxDecoration(
@@ -3179,9 +3343,7 @@ Future<void> _mostrarFuncionarioConsumo(
                               ),
                               child: Center(
                                 child: Text(
-                                  (funcionario['nome'] as String).isNotEmpty
-                                      ? funcionario['nome'][0]
-                                      : '?',
+                                  nome.isNotEmpty ? nome[0] : '?',
                                   style: GoogleFonts.poppins(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
@@ -3195,7 +3357,7 @@ Future<void> _mostrarFuncionarioConsumo(
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                funcionario['nome'] ?? 'Sem nome',
+                                nomeExibicao,
                                 style: GoogleFonts.poppins(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,

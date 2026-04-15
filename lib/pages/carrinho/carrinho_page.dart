@@ -839,7 +839,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
     );
   }
 
-  void _finalizarPedido() async {
+void _finalizarPedido() async {
   final carrinho = context.read<CarrinhoProvider>();
   final itens = carrinho.itens;
 
@@ -1000,26 +1000,30 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
       final int statusItem = 1;
       if (item == itens.first) statusPrimeiroItem = statusItem;
 
-      // 🔥 Obtém os funcionários separados (Campo e Restaurante)
+      // Obtém os funcionários separados (Campo e Restaurante)
       final nomesCampo = carrinho.getFuncionariosCampoNomes(codProduto);
       final nomesRestaurante = carrinho.getFuncionariosRestauranteNomes(codProduto);
       final funcionariosJson = jsonEncode(nomesCampo);
       final funcionariosRestauranteJson = jsonEncode(nomesRestaurante);
 
+      // 🔥 Obtém a justificativa de excesso (se existir)
+      final justificativa = carrinho.getJustificativaExcesso(codProduto);
+
       print('📦 Item: ${item['descricao']} - Data consumo: $dataConsumoItemSql - Status: $statusItem');
       print('👥 Funcionários Campo: $nomesCampo');
       print('👥 Funcionários Restaurante: $nomesRestaurante');
+      print('📝 Justificativa: $justificativa');
 
-      // INSERE O ITEM COM OS DOIS CAMPOS JSON
+      // 🔥 INSERE O ITEM COM OS DOIS CAMPOS JSON + JUSTIFICATIVA
       final insertItemResult = await PostgresService().executeQuery(
         '''
         INSERT INTO itens_vendas (
           cod_venda, cod_produto, qtde, valor_unitario, valor_total,
           obs_item, cancelado, data_pedido, fazenda, local, status, hora,
-          usuarios_consumo, usuarios_consumo_restaurante
+          usuarios_consumo, usuarios_consumo_restaurante, justificativa_excesso
         ) VALUES (
           \$1, \$2, \$3, \$4, \$5, \$6, 'N', \$7::date, \$8, \$9, \$10, CURRENT_TIME,
-          \$11::jsonb, \$12::jsonb
+          \$11::jsonb, \$12::jsonb, \$13
         )
         RETURNING cod_itens_venda
         ''',
@@ -1036,6 +1040,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           statusItem,
           funcionariosJson,
           funcionariosRestauranteJson,
+          justificativa,  // 🔥 parâmetro 13
         ],
       );
 
@@ -1059,7 +1064,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           final observacao = item['observacao']?.toString().trim() ?? '';
           final dataConsumoFormatada = DateFormat('dd/MM/yyyy').format(dataConsumoItem);
 
-          // Montagem do conteúdo (inalterada)
           String conteudo = '';
           if (compartilhamento.isNotEmpty) conteudo += compartilhamento.trim() + '\r\n\r\n';
           conteudo += '========================================\r\n';
