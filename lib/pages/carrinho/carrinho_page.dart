@@ -839,184 +839,220 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
     );
   }
 
-void _finalizarPedido() async {
-  final carrinho = context.read<CarrinhoProvider>();
-  final itens = carrinho.itens;
+  void _finalizarPedido() async {
+    final carrinho = context.read<CarrinhoProvider>();
+    final itens = carrinho.itens;
 
-  // Validação de dados de consumo (igual)
-  final itensSemDadosConsumo = itens.where((item) {
-    final temLocal = item['local'] != null && item['local'].toString().isNotEmpty;
-    final temObservacao = item['observacao'] != null && item['observacao'].toString().isNotEmpty;
-    final temDataPedido = item['data_pedido'] != null && item['data_pedido'].toString().isNotEmpty;
-    return !temLocal || !temObservacao || !temDataPedido;
-  }).toList();
+    // Validação de dados de consumo (igual)
+    final itensSemDadosConsumo = itens.where((item) {
+      final temLocal =
+          item['local'] != null && item['local'].toString().isNotEmpty;
+      final temObservacao =
+          item['observacao'] != null &&
+          item['observacao'].toString().isNotEmpty;
+      final temDataPedido =
+          item['data_pedido'] != null &&
+          item['data_pedido'].toString().isNotEmpty;
+      return !temLocal || !temObservacao || !temDataPedido;
+    }).toList();
 
-  if (itensSemDadosConsumo.isNotEmpty) {
-    _mostrarAlertaDadosConsumo(itensSemDadosConsumo);
-    return;
-  }
+    if (itensSemDadosConsumo.isNotEmpty) {
+      _mostrarAlertaDadosConsumo(itensSemDadosConsumo);
+      return;
+    }
 
-  if (itens.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Carrinho vazio'), backgroundColor: Colors.red),
-    );
-    return;
-  }
+    if (itens.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Carrinho vazio'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-  try {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final valorTotal = carrinho.total;
-    final primeiroItem = itens.first;
+    try {
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final valorTotal = carrinho.total;
+      final primeiroItem = itens.first;
 
-    // ========== OBTÉM OS DADOS DO CLIENTE E USUÁRIO ==========
-    final codCliente = auth.codCliente ?? 1;
-    int codUsuario;
+      // ========== OBTÉM OS DADOS DO CLIENTE E USUÁRIO ==========
+      final codCliente = auth.codCliente ?? 1;
+      int codUsuario;
 
-    if (auth.tipoUsuario == 'cliente') {
-      try {
-        final result = await PostgresService().executeQuery(
-          'SELECT cod_usuario FROM usuarios WHERE cod_cliente = \$1 AND usuario = \$2 AND ativo = \'S\' AND acesso_app = \'S\' LIMIT 1',
-          [codCliente, auth.usuario],
-        );
-        if (result.isNotEmpty && result.first['cod_usuario'] != null) {
-          codUsuario = result.first['cod_usuario'] as int;
-          print('🔍 Cliente $codCliente → usuário encontrado: $codUsuario');
-        } else {
-          final fallbackResult = await PostgresService().executeQuery(
-            'SELECT cod_usuario FROM usuarios WHERE cod_cliente = \$1 AND ativo = \'S\' LIMIT 1',
-            [codCliente],
+      if (auth.tipoUsuario == 'cliente') {
+        try {
+          final result = await PostgresService().executeQuery(
+            'SELECT cod_usuario FROM usuarios WHERE cod_cliente = \$1 AND usuario = \$2 AND ativo = \'S\' AND acesso_app = \'S\' LIMIT 1',
+            [codCliente, auth.usuario],
           );
-          if (fallbackResult.isNotEmpty) {
-            codUsuario = fallbackResult.first['cod_usuario'] as int;
-            print('⚠️ Usuário com login ${auth.usuario} não encontrado, usando fallback: $codUsuario');
+          if (result.isNotEmpty && result.first['cod_usuario'] != null) {
+            codUsuario = result.first['cod_usuario'] as int;
+            print('🔍 Cliente $codCliente → usuário encontrado: $codUsuario');
           } else {
-            codUsuario = 1;
-            print('⚠️ Nenhum usuário ativo para cliente $codCliente, usando padrão 1');
+            final fallbackResult = await PostgresService().executeQuery(
+              'SELECT cod_usuario FROM usuarios WHERE cod_cliente = \$1 AND ativo = \'S\' LIMIT 1',
+              [codCliente],
+            );
+            if (fallbackResult.isNotEmpty) {
+              codUsuario = fallbackResult.first['cod_usuario'] as int;
+              print(
+                '⚠️ Usuário com login ${auth.usuario} não encontrado, usando fallback: $codUsuario',
+              );
+            } else {
+              codUsuario = 1;
+              print(
+                '⚠️ Nenhum usuário ativo para cliente $codCliente, usando padrão 1',
+              );
+            }
           }
+        } catch (e) {
+          print('❌ Erro ao buscar usuário para cliente: $e');
+          codUsuario = 1;
+        }
+      } else {
+        codUsuario = auth.codUsuario ?? 1;
+        print('🔍 Usuário ${auth.tipoUsuario} → $codUsuario');
+      }
+
+      print('🔍 Cliente: $codCliente | Usuário final: $codUsuario');
+
+      // Busca o nome do cliente
+      String clienteNome = 'Cliente não informado';
+      try {
+        final clienteResult = await PostgresService().executeQuery(
+          'SELECT nome FROM clientes WHERE cod_cliente = \$1',
+          [codCliente],
+        );
+        if (clienteResult.isNotEmpty) {
+          clienteNome =
+              clienteResult.first['nome']?.toString() ??
+              'Cliente não informado';
         }
       } catch (e) {
-        print('❌ Erro ao buscar usuário para cliente: $e');
-        codUsuario = 1;
+        print('❌ Erro ao buscar nome do cliente: $e');
       }
-    } else {
-      codUsuario = auth.codUsuario ?? 1;
-      print('🔍 Usuário ${auth.tipoUsuario} → $codUsuario');
-    }
 
-    print('🔍 Cliente: $codCliente | Usuário final: $codUsuario');
-
-    // Busca o nome do cliente
-    String clienteNome = 'Cliente não informado';
-    try {
-      final clienteResult = await PostgresService().executeQuery(
-        'SELECT nome FROM clientes WHERE cod_cliente = \$1',
-        [codCliente],
+      // ========== INSERE A VENDA ==========
+      print(
+        '📝 Inserindo venda: cod_cliente=$codCliente, cod_usuario=$codUsuario, valor=$valorTotal',
       );
-      if (clienteResult.isNotEmpty) {
-        clienteNome = clienteResult.first['nome']?.toString() ?? 'Cliente não informado';
-      }
-    } catch (e) {
-      print('❌ Erro ao buscar nome do cliente: $e');
-    }
-
-    // ========== INSERE A VENDA ==========
-    print('📝 Inserindo venda: cod_cliente=$codCliente, cod_usuario=$codUsuario, valor=$valorTotal');
-    final String insertSql = '''
+      final String insertSql = '''
       INSERT INTO vendas (cod_cliente, cod_usuario, data, hora, valor_total)
       VALUES (\$1, \$2, CURRENT_DATE, CURRENT_TIME, \$3)
       RETURNING cod_venda
     ''';
-    int codVenda;
-    try {
-      final vendaResult = await PostgresService().executeQuery(insertSql, [codCliente, codUsuario, valorTotal]);
-      if (vendaResult.isEmpty) {
-        final lastInsert = await PostgresService().executeQuery(
-          'SELECT cod_venda FROM vendas WHERE cod_cliente = \$1 ORDER BY cod_venda DESC LIMIT 1',
-          [codCliente],
-        );
-        if (lastInsert.isNotEmpty) {
-          codVenda = lastInsert.first['cod_venda'];
-          print('✅ Última venda do cliente $codCliente: $codVenda');
-        } else {
-          throw Exception('Falha ao criar venda: nenhum código retornado');
-        }
-      } else {
-        codVenda = vendaResult.first['cod_venda'];
-        print('✅ Venda criada com RETURNING, cod_venda = $codVenda');
-      }
-    } catch (e) {
-      print('❌ Erro na execução do INSERT: $e');
-      await PostgresExecService().execute(
-        'INSERT INTO vendas (cod_cliente, cod_usuario, data, hora, valor_total) VALUES (\$1, \$2, CURRENT_DATE, CURRENT_TIME, \$3)',
-        [codCliente, codUsuario, valorTotal],
-      );
-      final lastValResult = await PostgresService().executeQuery('SELECT lastval() as cod_venda', []);
-      if (lastValResult.isNotEmpty) {
-        codVenda = lastValResult.first['cod_venda'];
-        print('✅ Venda criada via fallback, cod_venda = $codVenda');
-      } else {
-        throw Exception('Falha ao criar venda: fallback também falhou');
-      }
-    }
-
-    // Buscar compartilhamento uma única vez
-    String compartilhamento = '';
-    try {
-      final result = await PostgresService().executeQuery('SELECT compartilhamento FROM grupo_impressao LIMIT 1', []);
-      if (result.isNotEmpty) {
-        compartilhamento = result.first['compartilhamento']?.toString() ?? '';
-      }
-    } catch (e) {
-      print('❌ Erro ao buscar compartilhamento: $e');
-    }
-
-    int itensInseridos = 0;
-    int statusPrimeiroItem = 1;
-
-    for (var item in itens) {
-      final preco = (item['preco'] ?? 0).toDouble();
-      final quantidade = item['quantidade'] ?? 1;
-      final totalItem = preco * quantidade;
-      final codProduto = item['cod_produto'];
-
-      // Data de consumo
-      String dataStr = item['data_pedido'].toString();
-      DateTime dataConsumoItem;
+      int codVenda;
       try {
-        if (dataStr.contains('/')) {
-          final partes = dataStr.split('/');
-          if (partes.length == 3) {
-            dataConsumoItem = DateTime(int.parse(partes[2]), int.parse(partes[1]), int.parse(partes[0]));
+        final vendaResult = await PostgresService().executeQuery(insertSql, [
+          codCliente,
+          codUsuario,
+          valorTotal,
+        ]);
+        if (vendaResult.isEmpty) {
+          final lastInsert = await PostgresService().executeQuery(
+            'SELECT cod_venda FROM vendas WHERE cod_cliente = \$1 ORDER BY cod_venda DESC LIMIT 1',
+            [codCliente],
+          );
+          if (lastInsert.isNotEmpty) {
+            codVenda = lastInsert.first['cod_venda'];
+            print('✅ Última venda do cliente $codCliente: $codVenda');
+          } else {
+            throw Exception('Falha ao criar venda: nenhum código retornado');
+          }
+        } else {
+          codVenda = vendaResult.first['cod_venda'];
+          print('✅ Venda criada com RETURNING, cod_venda = $codVenda');
+        }
+      } catch (e) {
+        print('❌ Erro na execução do INSERT: $e');
+        await PostgresExecService().execute(
+          'INSERT INTO vendas (cod_cliente, cod_usuario, data, hora, valor_total) VALUES (\$1, \$2, CURRENT_DATE, CURRENT_TIME, \$3)',
+          [codCliente, codUsuario, valorTotal],
+        );
+        final lastValResult = await PostgresService().executeQuery(
+          'SELECT lastval() as cod_venda',
+          [],
+        );
+        if (lastValResult.isNotEmpty) {
+          codVenda = lastValResult.first['cod_venda'];
+          print('✅ Venda criada via fallback, cod_venda = $codVenda');
+        } else {
+          throw Exception('Falha ao criar venda: fallback também falhou');
+        }
+      }
+
+      // Buscar compartilhamento uma única vez
+      String compartilhamento = '';
+      try {
+        final result = await PostgresService().executeQuery(
+          'SELECT compartilhamento FROM grupo_impressao LIMIT 1',
+          [],
+        );
+        if (result.isNotEmpty) {
+          compartilhamento = result.first['compartilhamento']?.toString() ?? '';
+        }
+      } catch (e) {
+        print('❌ Erro ao buscar compartilhamento: $e');
+      }
+
+      int itensInseridos = 0;
+      int statusPrimeiroItem = 1;
+
+      for (var item in itens) {
+        final preco = (item['preco'] ?? 0).toDouble();
+        final quantidade = item['quantidade'] ?? 1;
+        final totalItem = preco * quantidade;
+        final codProduto = item['cod_produto'];
+
+        // Data de consumo
+        String dataStr = item['data_pedido'].toString();
+        DateTime dataConsumoItem;
+        try {
+          if (dataStr.contains('/')) {
+            final partes = dataStr.split('/');
+            if (partes.length == 3) {
+              dataConsumoItem = DateTime(
+                int.parse(partes[2]),
+                int.parse(partes[1]),
+                int.parse(partes[0]),
+              );
+            } else {
+              dataConsumoItem = DateTime.parse(dataStr);
+            }
           } else {
             dataConsumoItem = DateTime.parse(dataStr);
           }
-        } else {
-          dataConsumoItem = DateTime.parse(dataStr);
+        } catch (e) {
+          dataConsumoItem = DateTime.now();
         }
-      } catch (e) {
-        dataConsumoItem = DateTime.now();
-      }
-      final dataConsumoItemSql = DateFormat('yyyy-MM-dd').format(dataConsumoItem);
-      final int statusItem = 1;
-      if (item == itens.first) statusPrimeiroItem = statusItem;
+        final dataConsumoItemSql = DateFormat(
+          'yyyy-MM-dd',
+        ).format(dataConsumoItem);
+        final int statusItem = 1;
+        if (item == itens.first) statusPrimeiroItem = statusItem;
 
-      // Obtém os funcionários separados (Campo e Restaurante)
-      final nomesCampo = carrinho.getFuncionariosCampoNomes(codProduto);
-      final nomesRestaurante = carrinho.getFuncionariosRestauranteNomes(codProduto);
-      final funcionariosJson = jsonEncode(nomesCampo);
-      final funcionariosRestauranteJson = jsonEncode(nomesRestaurante);
+        // Obtém os funcionários separados (Campo e Restaurante)
+        final nomesCampo = carrinho.getFuncionariosCampoNomes(codProduto);
+        final nomesRestaurante = carrinho.getFuncionariosRestauranteNomes(
+          codProduto,
+        );
+        final funcionariosJson = jsonEncode(nomesCampo);
+        final funcionariosRestauranteJson = jsonEncode(nomesRestaurante);
 
-      // 🔥 Obtém a justificativa de excesso (se existir)
-      final justificativa = carrinho.getJustificativaExcesso(codProduto);
+        // 🔥 Obtém a justificativa de excesso (se existir)
+        final justificativa = carrinho.getJustificativaExcesso(codProduto);
 
-      print('📦 Item: ${item['descricao']} - Data consumo: $dataConsumoItemSql - Status: $statusItem');
-      print('👥 Funcionários Campo: $nomesCampo');
-      print('👥 Funcionários Restaurante: $nomesRestaurante');
-      print('📝 Justificativa: $justificativa');
+        print(
+          '📦 Item: ${item['descricao']} - Data consumo: $dataConsumoItemSql - Status: $statusItem',
+        );
+        print('👥 Funcionários Campo: $nomesCampo');
+        print('👥 Funcionários Restaurante: $nomesRestaurante');
+        print('📝 Justificativa: $justificativa');
 
-      // 🔥 INSERE O ITEM COM OS DOIS CAMPOS JSON + JUSTIFICATIVA
-      final insertItemResult = await PostgresService().executeQuery(
-        '''
+        // 🔥 INSERE O ITEM COM OS DOIS CAMPOS JSON + JUSTIFICATIVA
+        final insertItemResult = await PostgresService().executeQuery(
+          '''
         INSERT INTO itens_vendas (
           cod_venda, cod_produto, qtde, valor_unitario, valor_total,
           obs_item, cancelado, data_pedido, fazenda, local, status, hora,
@@ -1027,114 +1063,133 @@ void _finalizarPedido() async {
         )
         RETURNING cod_itens_venda
         ''',
-        [
-          codVenda,
-          codProduto,
-          quantidade,
-          preco,
-          totalItem,
-          item['observacao'] ?? '',
-          dataConsumoItemSql,
-          item['fazenda'] ?? '',
-          item['local'] ?? '',
-          statusItem,
-          funcionariosJson,
-          funcionariosRestauranteJson,
-          justificativa,  // 🔥 parâmetro 13
-        ],
-      );
+          [
+            codVenda,
+            codProduto,
+            quantidade,
+            preco,
+            totalItem,
+            item['observacao'] ?? '',
+            dataConsumoItemSql,
+            item['fazenda'] ?? '',
+            item['local'] ?? '',
+            statusItem,
+            funcionariosJson,
+            funcionariosRestauranteJson,
+            justificativa, // 🔥 parâmetro 13
+          ],
+        );
 
-      if (insertItemResult.isEmpty) {
-        throw Exception('Falha ao inserir item: nenhum código retornado');
-      }
-      final idItemVenda = insertItemResult.first['cod_itens_venda'] as int;
-      print('✅ Item inserido com cod_itens_venda: $idItemVenda');
-
-      itensInseridos++;
-
-      // ========== ENVIA PARA O BACKEND (FILA_IMPRESSAO) – conteúdo igual ==========
-      try {
-        final token = auth.token;
-        if (token != null && token.isNotEmpty) {
-          const String baseUrl = 'https://santaferefeicoes.com.br/api';
-          final usuarioNome = auth.usuario ?? 'Usuário não informado';
-          final produtoNome = item['descricao']?.toString().trim() ?? '';
-          final localEntrega = item['local']?.toString().trim() ?? '';
-          final horarioConsumo = item['horario_consumo']?.toString().trim() ?? '';
-          final observacao = item['observacao']?.toString().trim() ?? '';
-          final dataConsumoFormatada = DateFormat('dd/MM/yyyy').format(dataConsumoItem);
-
-          String conteudo = '';
-          if (compartilhamento.isNotEmpty) conteudo += compartilhamento.trim() + '\r\n\r\n';
-          conteudo += '========================================\r\n';
-          conteudo += '\x1B\x45\x01    Santa Fe Refeicoes\r\n\x1B\x45\x00';
-          conteudo += '========================================\r\n\r\n';
-          conteudo += dataConsumoFormatada + '\r\n';
-          String linhaItem = '$clienteNome - ${quantidade}x $produtoNome';
-          if (localEntrega.isNotEmpty) linhaItem += ' - $localEntrega';
-          if (observacao.isNotEmpty) linhaItem += ' - Obs: $observacao';
-          linhaItem += ' - Usuário: $usuarioNome';
-          if (horarioConsumo.isNotEmpty) linhaItem += ' - Hora Retirada: $horarioConsumo';
-          conteudo += linhaItem + '\r\n';
-          conteudo += '----------------------------------------\r\n';
-          conteudo += '\r\n================Fim==============\r\n';
-          if (!conteudo.endsWith('\r\n')) conteudo += '\r\n';
-
-          final response = await http.post(
-            Uri.parse('$baseUrl/smb/print-pedido'),
-            headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
-            body: jsonEncode({
-              'cod_produto': codProduto,
-              'conteudo': conteudo,
-              'data_pedido': dataConsumoItemSql,
-              'cod_cliente': codCliente,
-              'hora_consumo': item['horario_consumo'] ?? '',
-              'data_consumo': dataConsumoItemSql,
-              'id_item_venda': idItemVenda,
-            }),
-          );
-          if (response.statusCode == 200) {
-            print('✅ Item enviado para fila_impressao (cod_produto: $codProduto, id_item_venda: $idItemVenda)');
-          } else {
-            print('⚠️ Falha no envio: ${response.statusCode} - ${response.body}');
-          }
+        if (insertItemResult.isEmpty) {
+          throw Exception('Falha ao inserir item: nenhum código retornado');
         }
-      } catch (e) {
-        print('❌ Erro ao enviar para fila_impressao: $e');
+        final idItemVenda = insertItemResult.first['cod_itens_venda'] as int;
+        print('✅ Item inserido com cod_itens_venda: $idItemVenda');
+
+        itensInseridos++;
+
+        // ========== ENVIA PARA O BACKEND (FILA_IMPRESSAO) – conteúdo igual ==========
+        try {
+          final token = auth.token;
+          if (token != null && token.isNotEmpty) {
+            const String baseUrl = 'https://santaferefeicoes.com.br/api';
+            final usuarioNome = auth.usuario ?? 'Usuário não informado';
+            final produtoNome = item['descricao']?.toString().trim() ?? '';
+            final localEntrega = item['local']?.toString().trim() ?? '';
+            final horarioConsumo =
+                item['horario_consumo']?.toString().trim() ?? '';
+            final observacao = item['observacao']?.toString().trim() ?? '';
+            final dataConsumoFormatada = DateFormat(
+              'dd/MM/yyyy',
+            ).format(dataConsumoItem);
+
+            String conteudo = '';
+            if (compartilhamento.isNotEmpty)
+              conteudo += compartilhamento.trim() + '\r\n\r\n';
+            conteudo += '========================================\r\n';
+            conteudo += '\x1B\x45\x01    Santa Fe Refeicoes\r\n\x1B\x45\x00';
+            conteudo += '========================================\r\n\r\n';
+            conteudo += dataConsumoFormatada + '\r\n';
+            String linhaItem = '$clienteNome - ${quantidade}x $produtoNome';
+            if (localEntrega.isNotEmpty) linhaItem += ' - $localEntrega';
+            if (observacao.isNotEmpty) linhaItem += ' - Obs: $observacao';
+            linhaItem += ' - Usuário: $usuarioNome';
+            if (horarioConsumo.isNotEmpty)
+              linhaItem += ' - Hora Retirada: $horarioConsumo';
+            conteudo += linhaItem + '\r\n';
+            conteudo += '----------------------------------------\r\n';
+            conteudo += '\r\n================Fim==============\r\n';
+            if (!conteudo.endsWith('\r\n')) conteudo += '\r\n';
+
+            final response = await http.post(
+              Uri.parse('$baseUrl/smb/print-pedido'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'cod_produto': codProduto,
+                'conteudo': conteudo,
+                'data_pedido': dataConsumoItemSql,
+                'cod_cliente': codCliente,
+                'hora_consumo': item['horario_consumo'] ?? '',
+                'data_consumo': dataConsumoItemSql,
+                'id_item_venda': idItemVenda,
+              }),
+            );
+            if (response.statusCode == 200) {
+              print(
+                '✅ Item enviado para fila_impressao (cod_produto: $codProduto, id_item_venda: $idItemVenda)',
+              );
+            } else {
+              print(
+                '⚠️ Falha no envio: ${response.statusCode} - ${response.body}',
+              );
+            }
+          }
+        } catch (e) {
+          print('❌ Erro ao enviar para fila_impressao: $e');
+        }
       }
-    }
 
-    carrinho.limparCarrinho();
-    if (!mounted) return;
+      carrinho.limparCarrinho();
+      if (!mounted) return;
 
-    DateTime dataPrimeiroItem;
-    try {
-      String dataStr = primeiroItem['data_pedido'].toString();
-      if (dataStr.contains('/')) {
-        final partes = dataStr.split('/');
-        dataPrimeiroItem = DateTime(int.parse(partes[2]), int.parse(partes[1]), int.parse(partes[0]));
-      } else {
-        dataPrimeiroItem = DateTime.parse(dataStr);
+      DateTime dataPrimeiroItem;
+      try {
+        String dataStr = primeiroItem['data_pedido'].toString();
+        if (dataStr.contains('/')) {
+          final partes = dataStr.split('/');
+          dataPrimeiroItem = DateTime(
+            int.parse(partes[2]),
+            int.parse(partes[1]),
+            int.parse(partes[0]),
+          );
+        } else {
+          dataPrimeiroItem = DateTime.parse(dataStr);
+        }
+      } catch (_) {
+        dataPrimeiroItem = DateTime.now();
       }
-    } catch (_) {
-      dataPrimeiroItem = DateTime.now();
-    }
 
-    _mostrarDialogoConfirmacao(
-      codVenda,
-      valorTotal,
-      itensInseridos,
-      dataPrimeiroItem,
-      primeiroItem,
-      status: statusPrimeiroItem,
-    );
-  } catch (e) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Erro ao finalizar: $e'), backgroundColor: Colors.red),
-    );
+      _mostrarDialogoConfirmacao(
+        codVenda,
+        valorTotal,
+        itensInseridos,
+        dataPrimeiroItem,
+        primeiroItem,
+        status: statusPrimeiroItem,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao finalizar: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
-}
 
   void _mostrarDialogoConfirmacao(
     int codVenda,

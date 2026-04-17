@@ -2788,152 +2788,205 @@ class _ProdutosPageState extends State<ProdutosPage> {
 
                       // ========== DUAS ABAS ==========
                       Expanded(
-                        child: DefaultTabController(
-                          length: 2,
-                          child: Column(
-                            children: [
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: TabBar(
-                                  indicator: BoxDecoration(
-                                    color: const Color(0xFFF59E0B),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  indicatorSize: TabBarIndicatorSize.tab,
-                                  labelColor: Colors.white,
-                                  unselectedLabelColor: const Color(0xFF92400E),
-                                  tabs: const [
-                                    Tab(text: 'Funcionários Campo'),
-                                    Tab(text: 'Funcionários Restaurante'),
-                                  ],
-                                ),
+                        child: Builder(
+                          builder: (context) {
+                            // Usa um TabController próprio (dentro do DefaultTabController padrão)
+                            return DefaultTabController(
+                              length: 2,
+                              child: Builder(
+                                builder: (context) {
+                                  final tabController = DefaultTabController.of(
+                                    context,
+                                  );
+                                  // Força rebuild quando mudar de aba
+                                  tabController.addListener(() {
+                                    // Rebuild apenas a parte necessária (chama setState do StatefulBuilder)
+                                    (context as Element).markNeedsBuild();
+                                  });
+                                  final isRestauranteSelected =
+                                      tabController.index == 1;
+                                  final indicatorColor = isRestauranteSelected
+                                      ? Colors.green
+                                      : const Color(
+                                          0xFFF59E0B,
+                                        ); // Laranja para Campo
+
+                                  return Column(
+                                    children: [
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: TabBar(
+                                          controller: tabController,
+                                          indicator: BoxDecoration(
+                                            color: indicatorColor,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          indicatorSize:
+                                              TabBarIndicatorSize.tab,
+                                          labelColor: Colors.white,
+                                          unselectedLabelColor: const Color(
+                                            0xFF92400E,
+                                          ),
+                                          tabs: const [
+                                            Tab(text: 'Funcionários Campo'),
+                                            Tab(
+                                              text: 'Funcionários Restaurante',
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Expanded(
+                                        child: TabBarView(
+                                          controller: tabController,
+                                          children: [
+                                            // ABA CAMPO (código original inalterado)
+                                            _buildFuncionariosList(
+                                              funcionarios,
+                                              selecionadosCampo,
+                                              selecionarTodosCampo,
+                                              Colors.orange,
+                                              (
+                                                int funcionarioId,
+                                                bool isSelected,
+                                              ) {
+                                                setState(() {
+                                                  if (isSelected) {
+                                                    if (!selecionadosCampo
+                                                        .contains(
+                                                          funcionarioId,
+                                                        )) {
+                                                      selecionadosCampo.add(
+                                                        funcionarioId,
+                                                      );
+                                                    }
+                                                    selecionadosRestaurante
+                                                        .remove(funcionarioId);
+                                                  } else {
+                                                    selecionadosCampo.remove(
+                                                      funcionarioId,
+                                                    );
+                                                  }
+                                                  selecionarTodosCampo =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosCampo
+                                                              .length ==
+                                                          funcionarios.length;
+                                                  selecionarTodosRestaurante =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosRestaurante
+                                                              .length ==
+                                                          funcionarios.length;
+                                                });
+                                              },
+                                              () {
+                                                setState(() {
+                                                  if (selecionadosCampo
+                                                          .length ==
+                                                      funcionarios.length) {
+                                                    selecionadosCampo.clear();
+                                                  } else {
+                                                    selecionadosCampo = funcionarios
+                                                        .map(
+                                                          (f) =>
+                                                              f['cod_funcionario']
+                                                                  as int,
+                                                        )
+                                                        .toList();
+                                                    selecionadosRestaurante
+                                                        .clear();
+                                                  }
+                                                  selecionarTodosCampo =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosCampo
+                                                              .length ==
+                                                          funcionarios.length;
+                                                  selecionarTodosRestaurante =
+                                                      false;
+                                                });
+                                              },
+                                            ),
+                                            // ABA RESTAURANTE (código original inalterado)
+                                            _buildFuncionariosList(
+                                              funcionarios,
+                                              selecionadosRestaurante,
+                                              selecionarTodosRestaurante,
+                                              Colors.green,
+                                              (
+                                                int funcionarioId,
+                                                bool isSelected,
+                                              ) {
+                                                setState(() {
+                                                  if (isSelected) {
+                                                    if (!selecionadosRestaurante
+                                                        .contains(
+                                                          funcionarioId,
+                                                        )) {
+                                                      selecionadosRestaurante
+                                                          .add(funcionarioId);
+                                                    }
+                                                    selecionadosCampo.remove(
+                                                      funcionarioId,
+                                                    );
+                                                  } else {
+                                                    selecionadosRestaurante
+                                                        .remove(funcionarioId);
+                                                  }
+                                                  selecionarTodosRestaurante =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosRestaurante
+                                                              .length ==
+                                                          funcionarios.length;
+                                                  selecionarTodosCampo =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosCampo
+                                                              .length ==
+                                                          funcionarios.length;
+                                                });
+                                              },
+                                              () {
+                                                setState(() {
+                                                  if (selecionadosRestaurante
+                                                          .length ==
+                                                      funcionarios.length) {
+                                                    selecionadosRestaurante
+                                                        .clear();
+                                                  } else {
+                                                    selecionadosRestaurante =
+                                                        funcionarios
+                                                            .map(
+                                                              (f) =>
+                                                                  f['cod_funcionario']
+                                                                      as int,
+                                                            )
+                                                            .toList();
+                                                    selecionadosCampo.clear();
+                                                  }
+                                                  selecionarTodosRestaurante =
+                                                      funcionarios.isNotEmpty &&
+                                                      selecionadosRestaurante
+                                                              .length ==
+                                                          funcionarios.length;
+                                                  selecionarTodosCampo = false;
+                                                });
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
-                              const SizedBox(height: 12),
-                              Expanded(
-                                child: TabBarView(
-                                  children: [
-                                    // ABA CAMPO
-                                    _buildFuncionariosList(
-                                      funcionarios,
-                                      selecionadosCampo,
-                                      selecionarTodosCampo,
-                                      Colors.orange,
-                                      (int funcionarioId, bool isSelected) {
-                                        setState(() {
-                                          if (isSelected) {
-                                            if (!selecionadosCampo.contains(
-                                              funcionarioId,
-                                            )) {
-                                              selecionadosCampo.add(
-                                                funcionarioId,
-                                              );
-                                            }
-                                            selecionadosRestaurante.remove(
-                                              funcionarioId,
-                                            );
-                                          } else {
-                                            selecionadosCampo.remove(
-                                              funcionarioId,
-                                            );
-                                          }
-                                          selecionarTodosCampo =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosCampo.length ==
-                                                  funcionarios.length;
-                                          selecionarTodosRestaurante =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosRestaurante.length ==
-                                                  funcionarios.length;
-                                        });
-                                      },
-                                      () {
-                                        setState(() {
-                                          if (selecionadosCampo.length ==
-                                              funcionarios.length) {
-                                            selecionadosCampo.clear();
-                                          } else {
-                                            selecionadosCampo = funcionarios
-                                                .map(
-                                                  (f) =>
-                                                      f['cod_funcionario']
-                                                          as int,
-                                                )
-                                                .toList();
-                                            selecionadosRestaurante.clear();
-                                          }
-                                          selecionarTodosCampo =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosCampo.length ==
-                                                  funcionarios.length;
-                                          selecionarTodosRestaurante = false;
-                                        });
-                                      },
-                                    ),
-                                    // ABA RESTAURANTE
-                                    _buildFuncionariosList(
-                                      funcionarios,
-                                      selecionadosRestaurante,
-                                      selecionarTodosRestaurante,
-                                      Colors.green,
-                                      (int funcionarioId, bool isSelected) {
-                                        setState(() {
-                                          if (isSelected) {
-                                            if (!selecionadosRestaurante
-                                                .contains(funcionarioId)) {
-                                              selecionadosRestaurante.add(
-                                                funcionarioId,
-                                              );
-                                            }
-                                            selecionadosCampo.remove(
-                                              funcionarioId,
-                                            );
-                                          } else {
-                                            selecionadosRestaurante.remove(
-                                              funcionarioId,
-                                            );
-                                          }
-                                          selecionarTodosRestaurante =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosRestaurante.length ==
-                                                  funcionarios.length;
-                                          selecionarTodosCampo =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosCampo.length ==
-                                                  funcionarios.length;
-                                        });
-                                      },
-                                      () {
-                                        setState(() {
-                                          if (selecionadosRestaurante.length ==
-                                              funcionarios.length) {
-                                            selecionadosRestaurante.clear();
-                                          } else {
-                                            selecionadosRestaurante =
-                                                funcionarios
-                                                    .map(
-                                                      (f) =>
-                                                          f['cod_funcionario']
-                                                              as int,
-                                                    )
-                                                    .toList();
-                                            selecionadosCampo.clear();
-                                          }
-                                          selecionarTodosRestaurante =
-                                              funcionarios.isNotEmpty &&
-                                              selecionadosRestaurante.length ==
-                                                  funcionarios.length;
-                                          selecionarTodosCampo = false;
-                                        });
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                       ),
 

@@ -280,7 +280,9 @@ class CarrinhoProvider extends ChangeNotifier {
       (i) => i['cod_produto'] == codProduto,
       orElse: () => {},
     );
-    return item.isNotEmpty ? (item['justificativa_excesso']?.toString() ?? '') : '';
+    return item.isNotEmpty
+        ? (item['justificativa_excesso']?.toString() ?? '')
+        : '';
   }
 
   // ============ MÉTODOS DE DEBUG ============
