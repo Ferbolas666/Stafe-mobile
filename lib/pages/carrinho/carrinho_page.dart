@@ -55,13 +55,29 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
 
     final imagemBytes = _converterImagem(item['imagem_thumb_bytea']);
 
-    final temLocal =
-        item['local'] != null && item['local'].toString().isNotEmpty;
-    final temObservacao =
+    final tipo = item['campo_ou_restaurante'] ?? 0;
+    final bool temLocal =
+        (tipo == 0) &&
+        (item['local'] != null && item['local'].toString().isNotEmpty);
+    final bool temFuncionariosRestaurante =
+        (tipo == 1) &&
+        (item['funcionarios_restaurante'] != null &&
+            (item['funcionarios_restaurante'] as List).isNotEmpty);
+    final bool temObservacao =
         item['observacao'] != null && item['observacao'].toString().isNotEmpty;
-    final temDataPedido =
+    final bool temDataPedido =
         item['data_pedido'] != null &&
         item['data_pedido'].toString().isNotEmpty;
+
+    // ---- REGRA: Observação NÃO é obrigatória ----
+    final bool temDadosCompletos;
+    if (tipo == 1) {
+      // Restaurante: apenas a data é obrigatória
+      temDadosCompletos = temDataPedido;
+    } else {
+      // Campo: local e data obrigatórios
+      temDadosCompletos = temLocal && temDataPedido;
+    }
 
     String dataConsumoFormatada = '';
     if (temDataPedido) {
@@ -74,8 +90,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
     }
 
     final dataVendaFormatada = DateFormat('dd/MM/yyyy').format(DateTime.now());
-
-    final temDadosCompletos = temLocal && temObservacao && temDataPedido;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -154,9 +168,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                         ),
                     ],
                   ),
-
                   const SizedBox(width: 16),
-
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,9 +183,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-
                         const SizedBox(height: 6),
-
                         Row(
                           children: [
                             if (podeVerPreco)
@@ -207,9 +217,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                             ),
                           ],
                         ),
-
                         const SizedBox(height: 4),
-
                         if (temDataPedido)
                           Container(
                             margin: const EdgeInsets.only(top: 4),
@@ -241,9 +249,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                               ],
                             ),
                           ),
-
                         const SizedBox(height: 4),
-
                         Container(
                           margin: const EdgeInsets.only(top: 4),
                           padding: const EdgeInsets.symmetric(
@@ -294,8 +300,11 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                   ),
                 ],
               ),
-
-              if (temLocal || temObservacao || temDataPedido) ...[
+              // Exibe detalhes adicionais quando existirem
+              if ((tipo == 0 && temLocal) ||
+                  (tipo == 1 && temFuncionariosRestaurante) ||
+                  temObservacao ||
+                  temDataPedido) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -335,9 +344,18 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                      if (temLocal)
+                      if (tipo == 0 && temLocal)
                         Text(
                           '📍 Local: ${item['local']}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: Colors.grey.shade900,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      if (tipo == 1 && temFuncionariosRestaurante)
+                        Text(
+                          '👥 Funcionários Restaurante: ${(item['funcionarios_restaurante'] as List).length}',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
                             color: Colors.grey.shade900,
@@ -357,59 +375,11 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                   ),
                 ),
               ],
-
               const SizedBox(height: 12),
-
+              // Apenas botão de excluir – sem ajuste de quantidade
               Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.remove,
-                              size: 18,
-                              color: Colors.grey,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 40),
-                            onPressed: () =>
-                                _atualizarQuantidade(item['cod_produto'], -1),
-                          ),
-                          Container(
-                            width: 30,
-                            alignment: Alignment.center,
-                            child: Text(
-                              '$quantidade',
-                              style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                color: Colors.blue.shade700,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.add,
-                              size: 18,
-                              color: Colors.blue,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 40),
-                            onPressed: () =>
-                                _atualizarQuantidade(item['cod_produto'], 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
@@ -466,9 +436,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           if (itens.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.delete_outline),
-              onPressed: () {
-                carrinho.limparCarrinho();
-              },
+              onPressed: () => carrinho.limparCarrinho(),
             ),
         ],
       ),
@@ -601,22 +569,23 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
     );
   }
 
-  void _atualizarQuantidade(int codProduto, int alteracao) {
-    final carrinho = context.read<CarrinhoProvider>();
-    final quantidadeAtual = carrinho.quantidadeItem(codProduto);
-    final novaQuantidade = quantidadeAtual + alteracao;
-    carrinho.atualizarQuantidade(codProduto, novaQuantidade);
-  }
-
+  // Os métodos _atualizarQuantidade e _removerItem podem ser mantidos, mas não são mais usados no item.
+  // Deixei apenas o _removerItem que continua sendo chamado.
   void _removerItem(int codProduto) {
     context.read<CarrinhoProvider>().removerItem(codProduto);
   }
 
-  void _limparCarrinho() {
-    context.read<CarrinhoProvider>().limparCarrinho();
-  }
+  // ============================================================
+  // ALERTA DE DADOS PENDENTES (ATUALIZADO – OBSERVAÇÃO NÃO OBRIGATÓRIA)
+  // ============================================================
+  void _mostrarAlertaDadosConsumo(List<Map<String, dynamic>> itensPendentes) {
+    final bool temCampo = itensPendentes.any(
+      (item) => (item['campo_ou_restaurante'] ?? 0) == 0,
+    );
+    final bool temRestaurante = itensPendentes.any(
+      (item) => (item['campo_ou_restaurante'] ?? 0) == 1,
+    );
 
-  void _mostrarAlertaDadosConsumo(List<Map<String, dynamic>> itensSemDados) {
     showDialog(
       context: context,
       builder: (_) => Dialog(
@@ -658,9 +627,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 Text(
                   'Dados Pendentes',
                   style: GoogleFonts.poppins(
@@ -669,22 +636,18 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                     color: const Color(0xFF92400E),
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
                 Container(
                   alignment: Alignment.center,
                   child: Text(
-                    'Alguns produtos necessitam de informações adicionais',
+                    'Complete as informações obrigatórias abaixo:',
                     style: GoogleFonts.poppins(
                       fontSize: 14,
                       color: const Color(0xFF6B7280),
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -707,7 +670,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Campos obrigatórios:',
+                            'Campos obrigatórios por tipo:',
                             style: GoogleFonts.poppins(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -717,15 +680,19 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      _buildRequirementItem('📍 Local de entrega'),
-                      _buildRequirementItem('📝 Observação'),
-                      _buildRequirementItem('📅 Data do pedido'),
+                      if (temCampo) ...[
+                        _buildRequirementItem('📍 Local de entrega'),
+                        _buildRequirementItem('📅 Data do pedido'),
+                      ],
+                      if (temRestaurante) ...[
+                        _buildRequirementItem(
+                          '📅 Data do pedido (único obrigatório)',
+                        ),
+                      ],
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -745,43 +712,41 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      ...itensSemDados
-                          .map(
-                            (item) => Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF59E0B),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      item['descricao'] ?? 'Produto',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 13,
-                                        color: const Color(0xFF92400E),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
+                      ...itensPendentes.map((item) {
+                        final tipo = item['campo_ou_restaurante'] ?? 0;
+                        final tipoNome = tipo == 0 ? 'Campo' : 'Restaurante';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B),
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                            ),
-                          )
-                          .toList(),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '${item['descricao'] ?? 'Produto'} ($tipoNome)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    color: const Color(0xFF92400E),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -839,25 +804,49 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
     );
   }
 
+  // ============================================================
+  // FINALIZAR PEDIDO COM VALIDAÇÃO ATUALIZADA (OBSERVAÇÃO OPCIONAL)
+  // ============================================================
+  // Adicione esta variável no início da classe (antes de qualquer método)
+  bool _finalizando = false;
+
   void _finalizarPedido() async {
+    // Evita execução simultânea (botão pressionado duas vezes)
+    if (_finalizando) {
+      print('⏳ [_finalizarPedido] Já está finalizando, ignorando nova chamada');
+      return;
+    }
+    _finalizando = true;
+    print('🔷🔷🔷 [_finalizarPedido] INÍCIO DA EXECUÇÃO 🔷🔷🔷');
+
     final carrinho = context.read<CarrinhoProvider>();
     final itens = carrinho.itens;
 
-    // Validação de dados de consumo (igual)
-    final itensSemDadosConsumo = itens.where((item) {
-      final temLocal =
-          item['local'] != null && item['local'].toString().isNotEmpty;
-      final temObservacao =
-          item['observacao'] != null &&
-          item['observacao'].toString().isNotEmpty;
-      final temDataPedido =
+    final itensPendentes = <Map<String, dynamic>>[];
+
+    for (var item in itens) {
+      final tipo = item['campo_ou_restaurante'] ?? 0;
+      final bool temDataPedido =
           item['data_pedido'] != null &&
           item['data_pedido'].toString().isNotEmpty;
-      return !temLocal || !temObservacao || !temDataPedido;
-    }).toList();
 
-    if (itensSemDadosConsumo.isNotEmpty) {
-      _mostrarAlertaDadosConsumo(itensSemDadosConsumo);
+      bool dadosOk;
+      if (tipo == 1) {
+        dadosOk = temDataPedido;
+      } else {
+        final bool temLocal =
+            item['local'] != null && item['local'].toString().isNotEmpty;
+        dadosOk = temLocal && temDataPedido;
+      }
+
+      if (!dadosOk) {
+        itensPendentes.add(item);
+      }
+    }
+
+    if (itensPendentes.isNotEmpty) {
+      _mostrarAlertaDadosConsumo(itensPendentes);
+      _finalizando = false;
       return;
     }
 
@@ -868,6 +857,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           backgroundColor: Colors.red,
         ),
       );
+      _finalizando = false;
       return;
     }
 
@@ -876,7 +866,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
       final valorTotal = carrinho.total;
       final primeiroItem = itens.first;
 
-      // ========== OBTÉM OS DADOS DO CLIENTE E USUÁRIO ==========
       final codCliente = auth.codCliente ?? 1;
       int codUsuario;
 
@@ -888,7 +877,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           );
           if (result.isNotEmpty && result.first['cod_usuario'] != null) {
             codUsuario = result.first['cod_usuario'] as int;
-            print('🔍 Cliente $codCliente → usuário encontrado: $codUsuario');
           } else {
             final fallbackResult = await PostgresService().executeQuery(
               'SELECT cod_usuario FROM usuarios WHERE cod_cliente = \$1 AND ativo = \'S\' LIMIT 1',
@@ -896,28 +884,17 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
             );
             if (fallbackResult.isNotEmpty) {
               codUsuario = fallbackResult.first['cod_usuario'] as int;
-              print(
-                '⚠️ Usuário com login ${auth.usuario} não encontrado, usando fallback: $codUsuario',
-              );
             } else {
               codUsuario = 1;
-              print(
-                '⚠️ Nenhum usuário ativo para cliente $codCliente, usando padrão 1',
-              );
             }
           }
         } catch (e) {
-          print('❌ Erro ao buscar usuário para cliente: $e');
           codUsuario = 1;
         }
       } else {
         codUsuario = auth.codUsuario ?? 1;
-        print('🔍 Usuário ${auth.tipoUsuario} → $codUsuario');
       }
 
-      print('🔍 Cliente: $codCliente | Usuário final: $codUsuario');
-
-      // Busca o nome do cliente
       String clienteNome = 'Cliente não informado';
       try {
         final clienteResult = await PostgresService().executeQuery(
@@ -930,13 +907,9 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
               'Cliente não informado';
         }
       } catch (e) {
-        print('❌ Erro ao buscar nome do cliente: $e');
+        print('Erro ao buscar nome do cliente: $e');
       }
 
-      // ========== INSERE A VENDA ==========
-      print(
-        '📝 Inserindo venda: cod_cliente=$codCliente, cod_usuario=$codUsuario, valor=$valorTotal',
-      );
       final String insertSql = '''
       INSERT INTO vendas (cod_cliente, cod_usuario, data, hora, valor_total)
       VALUES (\$1, \$2, CURRENT_DATE, CURRENT_TIME, \$3)
@@ -956,16 +929,13 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           );
           if (lastInsert.isNotEmpty) {
             codVenda = lastInsert.first['cod_venda'];
-            print('✅ Última venda do cliente $codCliente: $codVenda');
           } else {
             throw Exception('Falha ao criar venda: nenhum código retornado');
           }
         } else {
           codVenda = vendaResult.first['cod_venda'];
-          print('✅ Venda criada com RETURNING, cod_venda = $codVenda');
         }
       } catch (e) {
-        print('❌ Erro na execução do INSERT: $e');
         await PostgresExecService().execute(
           'INSERT INTO vendas (cod_cliente, cod_usuario, data, hora, valor_total) VALUES (\$1, \$2, CURRENT_DATE, CURRENT_TIME, \$3)',
           [codCliente, codUsuario, valorTotal],
@@ -976,13 +946,11 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
         );
         if (lastValResult.isNotEmpty) {
           codVenda = lastValResult.first['cod_venda'];
-          print('✅ Venda criada via fallback, cod_venda = $codVenda');
         } else {
           throw Exception('Falha ao criar venda: fallback também falhou');
         }
       }
 
-      // Buscar compartilhamento uma única vez
       String compartilhamento = '';
       try {
         final result = await PostgresService().executeQuery(
@@ -993,19 +961,21 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           compartilhamento = result.first['compartilhamento']?.toString() ?? '';
         }
       } catch (e) {
-        print('❌ Erro ao buscar compartilhamento: $e');
+        print('Erro ao buscar compartilhamento: $e');
       }
 
       int itensInseridos = 0;
       int statusPrimeiroItem = 1;
 
+      // =================================================================
+      // LOOP PARA INSERIR CADA ITEM NO POSTGRESQL (SEM ENVIO ERP)
+      // =================================================================
       for (var item in itens) {
         final preco = (item['preco'] ?? 0).toDouble();
         final quantidade = item['quantidade'] ?? 1;
         final totalItem = preco * quantidade;
         final codProduto = item['cod_produto'];
 
-        // Data de consumo
         String dataStr = item['data_pedido'].toString();
         DateTime dataConsumoItem;
         try {
@@ -1032,7 +1002,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
         final int statusItem = 1;
         if (item == itens.first) statusPrimeiroItem = statusItem;
 
-        // Obtém os funcionários separados (Campo e Restaurante)
         final nomesCampo = carrinho.getFuncionariosCampoNomes(codProduto);
         final nomesRestaurante = carrinho.getFuncionariosRestauranteNomes(
           codProduto,
@@ -1040,17 +1009,8 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
         final funcionariosJson = jsonEncode(nomesCampo);
         final funcionariosRestauranteJson = jsonEncode(nomesRestaurante);
 
-        // 🔥 Obtém a justificativa de excesso (se existir)
         final justificativa = carrinho.getJustificativaExcesso(codProduto);
 
-        print(
-          '📦 Item: ${item['descricao']} - Data consumo: $dataConsumoItemSql - Status: $statusItem',
-        );
-        print('👥 Funcionários Campo: $nomesCampo');
-        print('👥 Funcionários Restaurante: $nomesRestaurante');
-        print('📝 Justificativa: $justificativa');
-
-        // 🔥 INSERE O ITEM COM OS DOIS CAMPOS JSON + JUSTIFICATIVA
         final insertItemResult = await PostgresService().executeQuery(
           '''
         INSERT INTO itens_vendas (
@@ -1076,7 +1036,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
             statusItem,
             funcionariosJson,
             funcionariosRestauranteJson,
-            justificativa, // 🔥 parâmetro 13
+            justificativa,
           ],
         );
 
@@ -1084,11 +1044,11 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           throw Exception('Falha ao inserir item: nenhum código retornado');
         }
         final idItemVenda = insertItemResult.first['cod_itens_venda'] as int;
-        print('✅ Item inserido com cod_itens_venda: $idItemVenda');
-
         itensInseridos++;
 
-        // ========== ENVIA PARA O BACKEND (FILA_IMPRESSAO) – conteúdo igual ==========
+        // -------------------------------------------------------------
+        // ENVIO PARA FILA DE IMPRESSÃO (mantido dentro do loop)
+        // -------------------------------------------------------------
         try {
           final token = auth.token;
           if (token != null && token.isNotEmpty) {
@@ -1138,20 +1098,86 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
               }),
             );
             if (response.statusCode == 200) {
-              print(
-                '✅ Item enviado para fila_impressao (cod_produto: $codProduto, id_item_venda: $idItemVenda)',
-              );
+              print('Item enviado para fila_impressao');
             } else {
-              print(
-                '⚠️ Falha no envio: ${response.statusCode} - ${response.body}',
-              );
+              print('Falha no envio: ${response.statusCode}');
             }
           }
         } catch (e) {
-          print('❌ Erro ao enviar para fila_impressao: $e');
+          print('Erro ao enviar para fila_impressao: $e');
         }
-      }
+      } // FIM DO LOOP DE ITENS
 
+      // =================================================================
+      // ENVIO PARA O ERP (UMA ÚNICA VEZ, FORA DO LOOP)
+      // =================================================================
+      print('\n🔷🔷🔷 [ERP] INICIANDO ENVIO (UMA VEZ) 🔷🔷🔷');
+      try {
+        final token = auth.token;
+        if (token != null && token.isNotEmpty) {
+          final itensParaErp = <Map<String, dynamic>>[];
+          for (var item in itens) {
+            // ATENÇÃO: use a chave que realmente existe no item do carrinho.
+            // Se for 'codProdutoERP' (camelCase), mude para item['codProdutoERP']
+            final codProdutoERP = item['cod_produto_erp'];
+            if (codProdutoERP != null && codProdutoERP != 0) {
+              final preco = (item['preco'] ?? 0).toDouble();
+              final quantidade = item['quantidade'] ?? 1;
+              final total = preco * quantidade;
+              itensParaErp.add({
+                'cod_produto_erp': codProdutoERP,
+                'quantidade': quantidade,
+                'preco': preco,
+                'total': total,
+                'obs': item['observacao'] ?? '',
+              });
+              print(
+                '📦 [ERP] Produto código $codProdutoERP adicionado (qtde: $quantidade)',
+              );
+            } else {
+              print(
+                '⚠️ [ERP] Item ignorado: codProdutoERP inválido (${codProdutoERP ?? 'null'})',
+              );
+            }
+          }
+
+          if (itensParaErp.isNotEmpty) {
+            final body = jsonEncode({
+              'cod_cliente': codCliente,
+              'itens': itensParaErp,
+            });
+            print(
+              '📤 [ERP] Enviando ${itensParaErp.length} item(ns) para o Firebird...',
+            );
+            final erpResponse = await http.post(
+              Uri.parse('https://santaferefeicoes.com.br/api/venda-erp'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: body,
+            );
+            if (erpResponse.statusCode == 201) {
+              print(
+                '✅ [ERP] Venda e itens enviados com SUCESSO (UMA ÚNICA REQUISIÇÃO)',
+              );
+            } else {
+              print(
+                '⚠️ [ERP] Resposta com erro ${erpResponse.statusCode}: ${erpResponse.body}',
+              );
+            }
+          } else {
+            print('🟡 [ERP] Nenhum item válido para enviar. Abortando.');
+          }
+        } else {
+          print('🔴 [ERP] Token inválido ou vazio. Envio cancelado.');
+        }
+      } catch (e) {
+        print('❌ [ERP] Erro durante envio: $e');
+      }
+      print('🔷🔷🔷 [ERP] FIM DO PROCESSO DE ENVIO 🔷🔷🔷\n');
+
+      // Limpar carrinho e mostrar diálogo
       carrinho.limparCarrinho();
       if (!mounted) return;
 
@@ -1188,6 +1214,9 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      _finalizando = false;
+      print('🔷🔷🔷 [_finalizarPedido] FIM DA EXECUÇÃO 🔷🔷🔷');
     }
   }
 
@@ -1275,9 +1304,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                     child: Icon(icone, size: 40, color: Colors.white),
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
                 Text(
                   titulo,
                   style: GoogleFonts.poppins(
@@ -1287,9 +1314,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-
                 const SizedBox(height: 8),
-
                 Text(
                   subtitulo,
                   style: GoogleFonts.poppins(
@@ -1299,9 +1324,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-
                 const SizedBox(height: 24),
-
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -1343,9 +1366,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 16),
-
                       Wrap(
                         spacing: 20,
                         runSpacing: 12,
@@ -1369,7 +1390,6 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                               ),
                             ],
                           ),
-
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1397,9 +1417,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 16),
-
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -1437,9 +1455,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -1470,9 +1486,7 @@ class _CarrinhoPageState extends State<CarrinhoPage> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(

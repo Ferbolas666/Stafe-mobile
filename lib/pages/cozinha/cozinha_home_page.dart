@@ -43,6 +43,7 @@ class _CozinhaHomePageState extends State<CozinhaHomePage> {
   List<Map<String, dynamic>> _clientes = []; // para o filtro
   Map<String, dynamic>? _clienteSelecionado;
   int? _statusSelecionado; // 1, 2 ou 3
+  int? _selectedTipo; // null = Todos, 0 = Campo, 1 = Restaurante
 
   Map<String, dynamic>? _clienteSelecionadoPedidos;
   int? _statusSelecionadoPedidos; // 2, 3 ou null (Todos)
@@ -1007,12 +1008,20 @@ class _CozinhaHomePageState extends State<CozinhaHomePage> {
 
   List<Map<String, dynamic>> _getHistoricoFiltrado() {
     return _historico.where((item) {
+      // Filtro por cliente (já existia)
       if (_clienteSelecionado != null &&
           item['cod_cliente'] != _clienteSelecionado!['cod_cliente']) {
         return false;
       }
+      // Filtro por status (já existia)
       if (_statusSelecionado != null && item['status'] != _statusSelecionado) {
         return false;
+      }
+      // NOVO filtro por tipo (Campo/Restaurante)
+      if (_selectedTipo != null) {
+        final campoRaw = item['campo_ou_restaurante'];
+        final valor = int.tryParse(campoRaw?.toString() ?? '') ?? -1;
+        if (valor != _selectedTipo) return false;
       }
       return true;
     }).toList();
@@ -1162,6 +1171,7 @@ class _CozinhaHomePageState extends State<CozinhaHomePage> {
             iv.valor_total,
             iv.obs_item,
             p.descricao as produto_nome,
+            p.campo_ou_restaurante,
             c.nome as nome_cliente,
             v.data as data_venda,
             v.cod_cliente
@@ -2741,227 +2751,573 @@ class _CozinhaHomePageState extends State<CozinhaHomePage> {
     );
   }
 
-  Widget _buildHistoricoContent() {
-    final itensFiltrados = _getHistoricoFiltrado();
+  /// Exibe um modal bonito com todos os detalhes do item
+  void _mostrarModalDetalhes(Map<String, dynamic> item) {
+    final codItensVenda = item['cod_itens_venda'] as int;
+    final cliente = item['nome_cliente'] ?? 'Cliente';
+    final produto = item['produto_nome'] ?? 'Produto';
+    final quantidade = item['qtde'] ?? 1;
+    final dataVenda = item['data_venda']?.toString() ?? '';
+    final dataConsumo = item['data_pedido']?.toString() ?? '';
+    final horaRaw = item['hora'];
+    final local = item['local'] ?? '';
+    final observacao = item['obs_item'] ?? '';
+    final status = item['status'] as int;
+    final statusNome = _statusMap[status] ?? 'Desconhecido';
+    final horaFormatada = _formatarHora(horaRaw);
 
-    if (_loadingHistorico) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.orange),
-      );
-    }
-
-    return Column(
-      children: [
-        // Barra de filtros (SEMPRE VISÍVEL - FIXA)
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.orange.withOpacity(0.15),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(child: _buildClienteFilter()),
-              const SizedBox(width: 12),
-              Expanded(child: _buildStatusFilter()),
+              // Cabeçalho laranja estiloso
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: Colors.orange,
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                  horizontal: 20,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.receipt_long,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Detalhes – Item #$codItensVenda',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    // Badge de status
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.25),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        statusNome,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Corpo com os detalhes
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _linhaDetalheBonita('Cliente', cliente.toString()),
+                      _linhaDetalheBonita('Produto', produto.toString()),
+                      _linhaDetalheBonita('Quantidade', quantidade.toString()),
+                      _linhaDetalheBonita(
+                        'Data da venda',
+                        _formatarData(dataVenda),
+                      ),
+                      _linhaDetalheBonita(
+                        'Data consumo',
+                        '${_formatarData(dataConsumo)}${horaFormatada.isNotEmpty ? ' às $horaFormatada' : ''}',
+                      ),
+                      if (local.isNotEmpty)
+                        _linhaDetalheBonita('Local de entrega', local),
+                      if (observacao.isNotEmpty)
+                        _linhaDetalheBonita('Observação', observacao),
+                    ],
+                  ),
+                ),
+              ),
+              // Botão fechar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Fechar'),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-        // Conteúdo que muda conforme o filtro
-        Expanded(
-          child: itensFiltrados.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.history,
-                        size: 80,
-                        color: Colors.grey.shade400,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Nenhum item encontrado para este filtro',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Tente alterar o cliente ou status',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _carregarHistorico,
-                  color: Colors.orange,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: itensFiltrados.length,
-                    itemBuilder: (context, index) {
-                      final item = itensFiltrados[index];
-                      final codItensVenda = item['cod_itens_venda'] as int;
-                      final cliente = item['nome_cliente'] ?? 'Cliente';
-                      final produto = item['produto_nome'] ?? 'Produto';
-                      final quantidade = item['qtde'] ?? 1;
-                      final dataVenda = item['data_venda']?.toString() ?? '';
-                      final dataConsumo = item['data_pedido']?.toString() ?? '';
-                      final horaRaw = item['hora'];
-                      final local = item['local'] ?? '';
-                      final observacao = item['obs_item'] ?? '';
-                      final status = item['status'] as int;
-                      final statusNome = _statusMap[status] ?? 'Desconhecido';
+      ),
+    );
+  }
 
-                      // Formatar hora usando o método existente
-                      final horaFormatada = _formatarHora(horaRaw);
+  /// Linha estilizada para o modal
+  Widget _linhaDetalheBonita(String rotulo, String valor) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            rotulo,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Text(
+              valor,
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.black87,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                      return Card(
+  Widget _buildTipoFilter() {
+    return DropdownButtonFormField<int?>(
+      value: _selectedTipo,
+      style: const TextStyle(
+        color: Colors.black87, // texto da opção selecionada
+        fontSize: 14,
+      ),
+      dropdownColor: Colors.white, // fundo do menu suspenso
+      decoration: InputDecoration(
+        labelText: 'Filtrar por tipo',
+        labelStyle: const TextStyle(color: Colors.black87),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Colors.grey),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: Colors.grey.shade400),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Colors.orange, width: 2),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+      items: const [
+        DropdownMenuItem<int?>(
+          value: null,
+          child: Text('Todos', style: TextStyle(color: Colors.black87)),
+        ),
+        DropdownMenuItem<int?>(
+          value: 0,
+          child: Text('Campo', style: TextStyle(color: Colors.black87)),
+        ),
+        DropdownMenuItem<int?>(
+          value: 1,
+          child: Text('Restaurante', style: TextStyle(color: Colors.black87)),
+        ),
+      ],
+      onChanged: (value) {
+        setState(() {
+          _selectedTipo = value;
+        });
+      },
+    );
+  }
+
+Widget _buildHistoricoContent() {
+  final itensFiltrados = _getHistoricoFiltrado();
+
+  if (_loadingHistorico) {
+    return const Center(
+      child: CircularProgressIndicator(color: Colors.orange),
+    );
+  }
+
+  // ─── Agrupa itens por tipo (campo/restaurante) e por data_pedido + produto_nome ───
+  final Map<String, List<Map<String, dynamic>>> gruposPorChave = {};
+
+  for (final item in itensFiltrados) {
+    final campoRaw = item['campo_ou_restaurante'];
+    int tipoVal = 0;
+    if (campoRaw is int) {
+      tipoVal = campoRaw;
+    } else if (campoRaw is String) {
+      tipoVal = int.tryParse(campoRaw) ?? 0;
+    }
+    final dataPedido = item['data_pedido']?.toString() ?? '0000-00-00';
+    final produtoNome = item['produto_nome']?.toString() ?? 'Produto';
+    final tipoKey = (tipoVal == 1) ? 'restaurante' : 'campo';
+    final key = '$tipoKey|$dataPedido|$produtoNome';
+    gruposPorChave.putIfAbsent(key, () => []).add(item);
+  }
+
+  final List<Map<String, dynamic>> displayItems = [];
+  final chavesOrdenadas = gruposPorChave.keys.toList();
+  chavesOrdenadas.sort((a, b) {
+    final dataA = a.split('|')[1];
+    final dataB = b.split('|')[1];
+    return dataB.compareTo(dataA);
+  });
+
+  for (final key in chavesOrdenadas) {
+    final parts = key.split('|');
+    if (parts.length < 3) continue;
+    final tipo = parts[0];
+    final dataPedido = parts[1];
+    final produtoNome = parts[2];
+    final itensDoGrupo = gruposPorChave[key]!;
+
+    final totalQuantidade = itensDoGrupo.fold<int>(
+      0,
+      (sum, item) => sum + ((item['qtde'] as num?)?.toInt() ?? 0),
+    );
+    final qtdItens = itensDoGrupo.length;
+
+    displayItems.add({
+      'type': tipo,
+      'date': dataPedido,
+      'produto': produtoNome,
+      'items': itensDoGrupo,
+      'totalQuantidade': totalQuantidade,
+    });
+  }
+
+  return Column(
+    children: [
+      // Barra de filtros
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: _buildClienteFilter()),
+                const SizedBox(width: 12),
+                Expanded(child: _buildStatusFilter()),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _buildTipoFilter(),
+          ],
+        ),
+      ),
+      // Lista
+      Expanded(
+        child: displayItems.isEmpty
+            ? Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.history,
+                      size: 80,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Nenhum item encontrado para este filtro',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Tente alterar os filtros',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : RefreshIndicator(
+                onRefresh: _carregarHistorico,
+                color: Colors.orange,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: displayItems.length,
+                  itemBuilder: (context, index) {
+                    final entry = displayItems[index];
+                    final String tipo = entry['type'];
+                    final String dataPedido = entry['date'];
+                    final String produtoNome = entry['produto'];
+                    final List<Map<String, dynamic>> itensDoGrupo = entry['items'];
+                    final int totalQtde = entry['totalQuantidade'];
+                    final int qtdItens = itensDoGrupo.length;
+
+                    final bool isRestaurante = (tipo == 'restaurante');
+                    final Color corPrincipal = isRestaurante ? Colors.orange : Colors.green;
+                    final IconData icone = isRestaurante ? Icons.restaurant : Icons.agriculture;
+
+                    return GestureDetector(
+                      onTap: () => _mostrarModalGrupo(
+                        dataPedido,
+                        itensDoGrupo,
+                        isRestaurante ? 'Restaurante' : 'Campo',
+                        corPrincipal,
+                      ),
+                      child: Card(
                         margin: const EdgeInsets.only(bottom: 12),
                         elevation: 2,
                         color: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
-                            color:
-                                _statusColors[status]?.withOpacity(0.3) ??
-                                Colors.grey.shade200,
+                            color: corPrincipal.withOpacity(0.3),
                             width: 1,
                           ),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Item #$codItensVenda',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                      color: Colors.black87,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _statusColors[status]?.withOpacity(
-                                        0.1,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      statusNome,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: _statusColors[status],
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: corPrincipal.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(icone, color: corPrincipal, size: 28),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _formatarData(dataPedido),
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black87,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              // Data da Venda (em negrito)
-                              Text(
-                                'Data da venda: ${_formatarData(dataVenda)}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      produtoNome,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    // 🔥 FRASE INTEIRA EM NEGRITO 🔥
+                                    Text(
+                                      'Total: $totalQtde itens ($qtdItens ${qtdItens == 1 ? 'pedido' : 'pedidos'})',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Cliente: $cliente',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Produto: $produto',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Quantidade: $quantidade',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              if (local.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Local de entrega:',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                                Text(
-                                  local,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ],
-                              if (observacao.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Observação:',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                                Text(
-                                  observacao,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ],
-
-                              const SizedBox(height: 4),
-                              // Data de Consumo (em negrito)
-                              Text(
-                                'Data consumo: ${_formatarData(dataConsumo)}${horaFormatada.isNotEmpty ? ' às $horaFormatada' : ''}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
+                              const Icon(Icons.chevron_right, color: Colors.grey),
                             ],
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
+              ),
+      ),
+    ],
+  );
+}
+  void _mostrarModalGrupo(
+  String dataGrupo,
+  List<Map<String, dynamic>> itens,
+  String tipo,       // "Campo" ou "Restaurante"
+  Color corPrincipal,
+) {
+  final totalQuantidade = itens.fold<int>(
+    0,
+    (sum, item) => sum + ((item['qtde'] as num?)?.toInt() ?? 0),
+  );
+
+  showDialog(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 500),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: corPrincipal.withOpacity(0.2),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            ),
+          ],
         ),
-      ],
-    );
-  }
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Cabeçalho com cor dinâmica
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: corPrincipal,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+              child: Row(
+                children: [
+                  Icon(
+                    tipo == 'Campo' ? Icons.agriculture : Icons.restaurant,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '$tipo – ${_formatarData(dataGrupo)}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.25),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${itens.length} ${itens.length == 1 ? 'item' : 'itens'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Conteúdo centralizado com total
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+              child: Column(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 48, color: corPrincipal),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Quantidade total de itens',
+                    style: TextStyle(fontSize: 16, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$totalQuantidade',
+                    style: TextStyle(
+                      fontSize: 52,
+                      fontWeight: FontWeight.bold,
+                      color: corPrincipal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Botão fechar com mesma cor
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: corPrincipal,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Fechar'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
   Future<void> _carregarFilaImpressao() async {
     if (!mounted) return;
@@ -2980,24 +3336,25 @@ class _CozinhaHomePageState extends State<CozinhaHomePage> {
         },
         body: jsonEncode({
           "query": '''
-          SELECT 
-            fi.id, 
-            fi.cod_produto, 
-            fi.conteudo, 
-            fi.caminho_arquivo, 
-            fi.criado_em, 
-            fi.processado, 
-            fi.processado_em,
-            fi.cod_cliente,
-            fi.hora_consumo,
-            fi.data_consumo,
-            p.descricao as nome_produto,
-            c.nome as nome_cliente
-          FROM fila_impressao fi
-          LEFT JOIN produtos p ON fi.cod_produto = p.cod_produto
-          LEFT JOIN clientes c ON fi.cod_cliente = c.cod_cliente
-          ORDER BY fi.criado_em DESC
-        ''',
+      SELECT 
+        fi.id, 
+        fi.cod_produto, 
+        fi.conteudo, 
+        fi.caminho_arquivo, 
+        fi.criado_em, 
+        fi.processado, 
+        fi.processado_em,
+        fi.cod_cliente,
+        fi.hora_consumo,
+        fi.data_consumo,
+        p.descricao as nome_produto,
+        c.nome as nome_cliente
+      FROM fila_impressao fi
+      JOIN produtos p ON fi.cod_produto = p.cod_produto
+      LEFT JOIN clientes c ON fi.cod_cliente = c.cod_cliente
+      WHERE p.campo_ou_restaurante = 0
+      ORDER BY fi.criado_em DESC
+    ''',
           "params": [],
         }),
       );

@@ -9,7 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'dart:async';
 import 'dart:io';
-import '../../widgets/camera_screen.dart'; // ajuste o caminho
+import '../../widgets/camera_screen.dart';
 
 class HistoricoPage extends StatefulWidget {
   const HistoricoPage({super.key});
@@ -23,14 +23,21 @@ class _HistoricoPageState extends State<HistoricoPage> {
   bool _loading = true;
   String _filtroData = 'todos';
   int _filtroStatus = 3;
+  int _filtroTipo = 2;
 
-  // ==================== NOVO MÉTODO ====================
+  // 🔥 ADICIONE ESTE MAPA AQUI
+  final Map<int, String> _tiposPedido = {
+    0: 'Campo',
+    1: 'Restaurante',
+    2: 'Todos',
+  };
+
   String _getTituloFiltros() {
     String statusText = _statusMap[_filtroStatus] ?? 'Todos';
     String periodoText = _filtrosData[_filtroData] ?? 'Todos os dias';
-    return '$statusText • $periodoText';
+    String tipoText = _tiposPedido[_filtroTipo] ?? 'Todos os Tipos';
+    return '$statusText • $periodoText • $tipoText';
   }
-  // =====================================================
 
   void _mostrarImagemAmpliada(Uint8List bytes) {
     showDialog(
@@ -42,7 +49,6 @@ class _HistoricoPageState extends State<HistoricoPage> {
           child: Stack(
             alignment: Alignment.topRight,
             children: [
-              // IMAGEM COM ZOOM E PAN
               InteractiveViewer(
                 panEnabled: true,
                 minScale: 0.5,
@@ -57,7 +63,6 @@ class _HistoricoPageState extends State<HistoricoPage> {
                   ),
                 ),
               ),
-              // BOTÃO FECHAR
               Container(
                 margin: const EdgeInsets.all(8),
                 child: FloatingActionButton.small(
@@ -113,38 +118,22 @@ class _HistoricoPageState extends State<HistoricoPage> {
 
   String _formatarHora(dynamic hora) {
     if (hora == null) return '';
-
-    print('🔍 _formatarHora - TIPO: ${hora.runtimeType}'); // <-- LINHA 98
-    print('🔍 _formatarHora - VALOR: $hora'); // <-- LINHA 99
-
     try {
-      // CASO 1: É o maldito objeto do Postgres
       if (hora is Map && hora.containsKey('Microseconds')) {
         int micros = hora['Microseconds'] is int
             ? hora['Microseconds']
             : int.tryParse(hora['Microseconds'].toString()) ?? 0;
-
-        // Converte microssegundos desde meia-noite para horas e minutos
         int totalSegundos = (micros / 1000000).floor();
         int horas = (totalSegundos / 3600).floor();
         int minutos = ((totalSegundos % 3600) / 60).floor();
-
         return '${horas.toString().padLeft(2, '0')}:${minutos.toString().padLeft(2, '0')}';
       }
-
-      // CASO 2: É string normal
       if (hora is String) {
-        if (hora.contains('.')) {
-          return hora.split('.').first.substring(0, 5);
-        }
-        if (hora.length >= 5) {
-          return hora.substring(0, 5);
-        }
+        if (hora.contains('.')) return hora.split('.').first.substring(0, 5);
+        if (hora.length >= 5) return hora.substring(0, 5);
       }
-
       return hora.toString();
     } catch (e) {
-      print('❌ ERRO _formatarHora: $e'); // <-- LINHA 126
       return '';
     }
   }
@@ -153,58 +142,46 @@ class _HistoricoPageState extends State<HistoricoPage> {
     if (!mounted) return;
     setState(() => _loading = true);
 
-    print('🔵 _carregarHistorico - INÍCIO');
-    print(
-      '🔵 _carregarHistorico - _filtroData: $_filtroData, _filtroStatus: $_filtroStatus',
-    );
-
     try {
-      // 🔥 OBTÉM O TOKEN E O CÓDIGO DO CLIENTE LOGADO
       final auth = Provider.of<AuthProvider>(context, listen: false);
       final token = auth.token;
-      final codCliente = auth.codCliente; // 🔥 NOVO
+      final codCliente = auth.codCliente;
 
       if (codCliente == null) {
-        print('⚠️ codCliente não encontrado no AuthProvider');
         _mostrarErro('Cliente não identificado. Faça login novamente.');
         return;
       }
 
-      print('🔑 Token: $token');
-      print('👤 codCliente: $codCliente'); // 🔥 NOVO
-
       List<String> whereConditions = ["iv.cancelado = 'N'"];
       List<dynamic> params = [];
 
-      // 🔥 ADICIONA FILTRO POR COD_CLIENTE (usando a tabela vendas)
       whereConditions.add("v.cod_cliente = \$${params.length + 1}");
       params.add(codCliente);
 
       whereConditions.add("iv.status = \$${params.length + 1}");
       params.add(_filtroStatus);
 
-      print('🔵 _carregarHistorico - params iniciais: $params');
+      // 🔥 NOVO FILTRO POR TIPO
+      if (_filtroTipo != 2) {
+        whereConditions.add("p.campo_ou_restaurante = \$${params.length + 1}");
+        params.add(_filtroTipo);
+      }
 
       if (_filtroData != 'todos') {
         if (_filtroData == 'hoje') {
           whereConditions.add("DATE(iv.data_pedido) = CURRENT_DATE");
-          print('🔵 _carregarHistorico - filtro HOJE aplicado');
         } else if (_filtroData == 'semana') {
           whereConditions.add(
             "iv.data_pedido >= CURRENT_DATE - INTERVAL '7 days'",
           );
-          print('🔵 _carregarHistorico - filtro SEMANA aplicado');
         } else if (_filtroData == 'mes') {
           whereConditions.add(
             "iv.data_pedido >= CURRENT_DATE - INTERVAL '30 days'",
           );
-          print('🔵 _carregarHistorico - filtro MÊS aplicado');
         }
       }
 
       String whereClause = whereConditions.join(" AND ");
-      print('🔵 _carregarHistorico - whereClause: $whereClause');
-      print('🔵 _carregarHistorico - params finais: $params');
 
       final response = await http.post(
         Uri.parse("https://santaferefeicoes.com.br/api/query"),
@@ -215,82 +192,84 @@ class _HistoricoPageState extends State<HistoricoPage> {
         body: jsonEncode({
           "query":
               '''
-          SELECT 
-            iv.cod_venda,
-            iv.status,
-            iv.data_pedido,
-            iv.hora,
-            iv.local,
-            iv.imagem_cliente,
-            iv.imagem_pedido,
-            iv.imagem_pedido_2,
-            iv.imagem_pedido_3,
-            iv.hora_foto,
-            iv.local_foto,
-            iv.avaliacao,
-            iv.avaliacao_observacao,
-            v.data as data_venda,
-            MIN(iv.cod_itens_venda) as cod_itens_venda,
-            COUNT(iv.cod_itens_venda) as total_itens,
-            SUM(iv.qtde) as total_quantidade,
-            SUM(iv.valor_total) as valor_total_pedido,
-            STRING_AGG(p.descricao, ', ' ORDER BY iv.cod_itens_venda) as produtos_nomes,
-            c.nome as nome_cliente
-          FROM itens_vendas iv
-          JOIN produtos p ON iv.cod_produto = p.cod_produto
-          JOIN vendas v ON iv.cod_venda = v.cod_venda
-          JOIN clientes c ON v.cod_cliente = c.cod_cliente
-          WHERE $whereClause
-          GROUP BY 
-            iv.cod_venda,
-            iv.status,
-            iv.data_pedido,
-            iv.hora,
-            iv.local,
-            iv.imagem_cliente,
-            iv.imagem_pedido,
-            iv.imagem_pedido_2,
-            iv.imagem_pedido_3,
-            iv.hora_foto,
-            iv.local_foto,
-            iv.avaliacao,
-            iv.avaliacao_observacao,
-            v.data,
-            c.nome
-          ORDER BY iv.data_pedido DESC, iv.cod_venda DESC
-        ''',
+        SELECT 
+          iv.cod_venda,
+          iv.status,
+          iv.data_pedido,
+          iv.hora,
+          iv.local,
+          iv.imagem_cliente,
+          iv.imagem_pedido,
+          iv.imagem_pedido_2,
+          iv.imagem_pedido_3,
+          iv.hora_foto,
+          iv.local_foto,
+          iv.avaliacao,
+          iv.avaliacao_observacao,
+          v.data as data_venda,
+          MIN(iv.cod_itens_venda) as cod_itens_venda,
+          COUNT(iv.cod_itens_venda) as total_itens,
+          SUM(iv.qtde) as total_quantidade,
+          SUM(iv.valor_total) as valor_total_pedido,
+          STRING_AGG(p.descricao, ', ' ORDER BY iv.cod_itens_venda) as produtos_nomes,
+          c.nome as nome_cliente,
+          MAX(p.campo_ou_restaurante) as campo_ou_restaurante
+        FROM itens_vendas iv
+        JOIN produtos p ON iv.cod_produto = p.cod_produto
+        JOIN vendas v ON iv.cod_venda = v.cod_venda
+        JOIN clientes c ON v.cod_cliente = c.cod_cliente
+        WHERE $whereClause
+        GROUP BY 
+          iv.cod_venda,
+          iv.status,
+          iv.data_pedido,
+          iv.hora,
+          iv.local,
+          iv.imagem_cliente,
+          iv.imagem_pedido,
+          iv.imagem_pedido_2,
+          iv.imagem_pedido_3,
+          iv.hora_foto,
+          iv.local_foto,
+          iv.avaliacao,
+          iv.avaliacao_observacao,
+          v.data,
+          c.nome
+        ORDER BY iv.data_pedido DESC, iv.cod_venda DESC
+      ''',
           "params": params,
         }),
       );
 
-      print('📥 _carregarHistorico - Status: ${response.statusCode}');
-      print('📥 _carregarHistorico - Resposta: ${response.body}');
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        print(
-          '✅ _carregarHistorico - Dados recebidos: ${data['data']?.length ?? 0} registros',
-        );
-        setState(() {
-          _pedidos = List<Map<String, dynamic>>.from(data['data'] ?? []);
-        });
+        List<Map<String, dynamic>> pedidosTemp =
+            List<Map<String, dynamic>>.from(data['data'] ?? []);
+
+        for (int i = 0; i < pedidosTemp.length; i++) {
+          final int campoOuRestaurante =
+              pedidosTemp[i]['campo_ou_restaurante'] ?? 0;
+          pedidosTemp[i]['possui_restaurante'] = (campoOuRestaurante == 1);
+        }
+
+        if (mounted) {
+          setState(() {
+            _pedidos = pedidosTemp;
+          });
+        }
       } else {
-        print('❌ _carregarHistorico - Erro HTTP: ${response.statusCode}');
         _mostrarErro('Erro ao carregar histórico: ${response.statusCode}');
       }
     } catch (e) {
-      print('❌ _carregarHistorico - Exceção: $e');
       _mostrarErro('Erro de conexão: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
-      print('🔵 _carregarHistorico - FIM');
     }
   }
 
   void _mostrarDetalhesPedido(Map<String, dynamic> pedido) {
-    print(
-      '🟡 _mostrarDetalhesPedido - cod_venda: ${pedido['cod_venda']}',
-    ); // <-- LINHA 246
+    final bool possuiRestaurante = pedido['possui_restaurante'] ?? false;
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -396,8 +375,6 @@ class _HistoricoPageState extends State<HistoricoPage> {
                     ],
                   ),
                 ),
-              // Data da venda
-              // Data da venda com hora
               Row(
                 children: [
                   Icon(
@@ -424,8 +401,6 @@ class _HistoricoPageState extends State<HistoricoPage> {
                 ],
               ),
               const SizedBox(height: 4),
-
-              // Data de consumo (apenas a data)
               Row(
                 children: [
                   Icon(
@@ -546,7 +521,7 @@ class _HistoricoPageState extends State<HistoricoPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              _buildImagemDetalhe(pedido),
+              if (!possuiRestaurante) _buildImagemDetalhe(pedido),
             ],
           ),
         ),
@@ -563,22 +538,17 @@ class _HistoricoPageState extends State<HistoricoPage> {
   }
 
   Widget _buildImagemDetalhe(Map<String, dynamic> pedido) {
-    // Imagens da produção (cozinha)
     final List<String> imagensProducao = [];
     if (pedido['imagem_pedido'] != null &&
-        pedido['imagem_pedido'].toString().isNotEmpty) {
+        pedido['imagem_pedido'].toString().isNotEmpty)
       imagensProducao.add(pedido['imagem_pedido'].toString());
-    }
     if (pedido['imagem_pedido_2'] != null &&
-        pedido['imagem_pedido_2'].toString().isNotEmpty) {
+        pedido['imagem_pedido_2'].toString().isNotEmpty)
       imagensProducao.add(pedido['imagem_pedido_2'].toString());
-    }
     if (pedido['imagem_pedido_3'] != null &&
-        pedido['imagem_pedido_3'].toString().isNotEmpty) {
+        pedido['imagem_pedido_3'].toString().isNotEmpty)
       imagensProducao.add(pedido['imagem_pedido_3'].toString());
-    }
 
-    // Imagem do cliente
     final imagemCliente = pedido['imagem_cliente']?.toString();
     final horaFoto = pedido['hora_foto'];
     final localFoto = pedido['local_foto']?.toString();
@@ -587,13 +557,16 @@ class _HistoricoPageState extends State<HistoricoPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Seção: Fotos da produção
         if (imagensProducao.isNotEmpty) ...[
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              '📸 Fotos da produção',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              'Fotos da produção',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+                color: Colors.black,
+              ),
             ),
           ),
           Wrap(
@@ -627,14 +600,16 @@ class _HistoricoPageState extends State<HistoricoPage> {
           ),
           const SizedBox(height: 16),
         ],
-
-        // Seção: Foto do cliente
         if (imagemCliente != null && imagemCliente.isNotEmpty) ...[
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              '📱 Foto do cliente',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              'Foto do cliente',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+                color: Colors.black,
+              ),
             ),
           ),
           GestureDetector(
@@ -645,9 +620,7 @@ class _HistoricoPageState extends State<HistoricoPage> {
                     : imagemCliente;
                 Uint8List bytes = base64Decode(cleanBase64);
                 _mostrarImagemAmpliada(bytes);
-              } catch (e) {
-                // ignore
-              }
+              } catch (e) {}
             },
             child: Container(
               width: double.infinity,
@@ -720,62 +693,40 @@ class _HistoricoPageState extends State<HistoricoPage> {
               ),
             ),
         ],
-
-        // Se não houver imagem do cliente e status for finalizado, exibe botão para tirar foto
         if ((imagemCliente == null || imagemCliente.isEmpty) &&
             status == 3) ...[
-          const SizedBox(height: 8),
-          Container(
+          const SizedBox(height: 12),
+          SizedBox(
             width: double.infinity,
-            height: 150,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.image_not_supported,
-                  size: 48,
-                  color: Colors.grey,
+            height: 48,
+            child: ElevatedButton(
+              onPressed: () async {
+                final codVenda = pedido['cod_venda'] as int?;
+                final codItensVenda = pedido['cod_itens_venda'] as int?;
+                if (codVenda == null || codItensVenda == null) {
+                  _mostrarErro('Erro: dados do pedido incompletos');
+                  return;
+                }
+                final sucesso = await _tirarFotoParaHistorico(
+                  codVenda,
+                  codItensVenda,
+                );
+                if (sucesso && mounted) {
+                  Navigator.pop(context);
+                  _mostrarDialogoAvaliacao(codVenda, codItensVenda);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC3B40),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Nenhuma foto do cliente',
-                  style: TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    final codVenda = pedido['cod_venda'] as int?;
-                    final codItensVenda = pedido['cod_itens_venda'] as int?;
-                    if (codVenda == null || codItensVenda == null) {
-                      _mostrarErro('Erro: dados do pedido incompletos');
-                      return;
-                    }
-
-                    final sucesso = await _tirarFotoParaHistorico(
-                      codVenda,
-                      codItensVenda,
-                    );
-                    if (sucesso && mounted) {
-                      Navigator.pop(context); // fecha o diálogo de detalhes
-                      _mostrarDialogoAvaliacao(codVenda, codItensVenda);
-                    }
-                  },
-                  icon: const Icon(Icons.camera_alt, size: 16),
-                  label: const Text('Tirar foto'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              child: const Text(
+                'Tirar foto',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ],
@@ -948,51 +899,120 @@ class _HistoricoPageState extends State<HistoricoPage> {
     ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.green));
   }
 
-  Widget _buildFiltroStatus() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
+  Widget _buildFiltroTipo() {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.only(left: 8), // espaço entre os dois
+        padding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 2,
+        ), // reduzido
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: DropdownButton<int>(
+          value: _filtroTipo,
+          onChanged: (int? newValue) {
+            if (newValue != null) {
+              setState(() => _filtroTipo = newValue);
+              _carregarHistorico();
+            }
+          },
+          items: _tiposPedido.entries.map((entry) {
+            return DropdownMenuItem<int>(
+              value: entry.key,
+              child: Row(
+                children: [
+                  Icon(
+                    entry.key == 0
+                        ? Icons.agriculture
+                        : entry.key == 1
+                        ? Icons.restaurant
+                        : Icons.list,
+                    size: 14,
+                    color: entry.key == 0
+                        ? Colors.orange
+                        : entry.key == 1
+                        ? Colors.green
+                        : Colors.grey,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    entry.value,
+                    style: const TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+          underline: const SizedBox(),
+          isExpanded: true,
+          icon: const Icon(
+            Icons.arrow_drop_down,
+            size: 20,
+            color: Colors.black87,
+          ),
+          dropdownColor: Colors.white,
+        ),
       ),
-      child: DropdownButton<int>(
-        value: _filtroStatus,
-        onChanged: (int? newValue) {
-          if (newValue != null) {
-            print('🟡 Filtro status alterado para: $newValue'); // <-- LINHA 689
-            setState(() => _filtroStatus = newValue);
-            _carregarHistorico();
-          }
-        },
-        items: _statusMap.entries.map((entry) {
-          return DropdownMenuItem<int>(
-            value: entry.key,
-            child: Row(
-              children: [
-                Icon(
-                  entry.key == 1
-                      ? Icons.access_time
-                      : entry.key == 2
-                      ? Icons.restaurant
-                      : Icons.check_circle,
-                  size: 16,
-                  color: _statusColors[entry.key],
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  entry.value,
-                  style: const TextStyle(color: Colors.black87),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-        underline: const SizedBox(),
-        isExpanded: true,
-        icon: const Icon(Icons.arrow_drop_down, color: Colors.black87),
-        dropdownColor: Colors.white,
+    );
+  }
+
+  Widget _buildFiltroStatus() {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.only(right: 8), // espaço entre os dois
+        padding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 2,
+        ), // reduzido
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: DropdownButton<int>(
+          value: _filtroStatus,
+          onChanged: (int? newValue) {
+            if (newValue != null) {
+              setState(() => _filtroStatus = newValue);
+              _carregarHistorico();
+            }
+          },
+          items: _statusMap.entries.map((entry) {
+            return DropdownMenuItem<int>(
+              value: entry.key,
+              child: Row(
+                children: [
+                  Icon(
+                    entry.key == 1
+                        ? Icons.access_time
+                        : entry.key == 2
+                        ? Icons.restaurant
+                        : Icons.check_circle,
+                    size: 14, // ícone menor
+                    color: _statusColors[entry.key],
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    entry.value,
+                    style: const TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+          underline: const SizedBox(),
+          isExpanded: true,
+          icon: const Icon(
+            Icons.arrow_drop_down,
+            size: 20,
+            color: Colors.black87,
+          ),
+          dropdownColor: Colors.white,
+        ),
       ),
     );
   }
@@ -1085,40 +1105,69 @@ class _HistoricoPageState extends State<HistoricoPage> {
       ),
       body: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 16, bottom: 8),
-            child: Column(
+          // 🔥 LINHA DOS DOIS FILTROS LADO A LADO (Status + Tipo)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: 12,
+              left: 16,
+              right: 16,
+              bottom: 8,
+            ),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Status do Pedido:',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.black54,
-                      fontWeight: FontWeight.w500,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Status',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.black54,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      _buildFiltroStatus(),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                _buildFiltroStatus(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Tipo',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.black54,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      _buildFiltroTipo(),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
+          // Filtro de período
           Container(
-            margin: const EdgeInsets.only(bottom: 16),
+            margin: const EdgeInsets.only(bottom: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    'Período:',
+                    'Período',
                     style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.black54,
+                      fontSize: 12,
                       fontWeight: FontWeight.w500,
+                      color: Colors.black54,
                     ),
                   ),
                 ),
@@ -1156,12 +1205,9 @@ class _HistoricoPageState extends State<HistoricoPage> {
                           color: Colors.grey.shade400,
                         ),
                         const SizedBox(height: 16),
-                        Text(
+                        const Text(
                           'Nenhum pedido encontrado',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            color: Colors.black54,
-                          ),
+                          style: TextStyle(fontSize: 18, color: Colors.black54),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -1185,6 +1231,7 @@ class _HistoricoPageState extends State<HistoricoPage> {
                       itemBuilder: (context, index) {
                         final pedido = _pedidos[index];
 
+                        // Pega o primeiro produto da lista
                         String primeiroProduto = '';
                         if (pedido['produtos_nomes'] != null &&
                             pedido['produtos_nomes'].toString().isNotEmpty) {
@@ -1192,18 +1239,6 @@ class _HistoricoPageState extends State<HistoricoPage> {
                               .toString()
                               .split(',');
                           primeiroProduto = produtos.first.trim();
-                        }
-
-                        Uint8List? _decodificarImagem(String? base64) {
-                          if (base64 == null || base64.isEmpty) return null;
-                          try {
-                            String clean = base64.contains(',')
-                                ? base64.split(',').last
-                                : base64;
-                            return base64Decode(clean);
-                          } catch (e) {
-                            return null;
-                          }
                         }
 
                         return Card(
@@ -1222,324 +1257,110 @@ class _HistoricoPageState extends State<HistoricoPage> {
                             borderRadius: BorderRadius.circular(12),
                             child: Padding(
                               padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: BoxDecoration(
-                                          color: _statusColors[pedido['status']]
-                                              ?.withOpacity(0.1),
-                                          shape: BoxShape.circle,
+                                  // Número do pedido (círculo)
+                                  Container(
+                                    width: 45,
+                                    height: 45,
+                                    decoration: BoxDecoration(
+                                      color: _statusColors[pedido['status']]
+                                          ?.withOpacity(0.1),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        '#${pedido['cod_venda']}',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color:
+                                              _statusColors[pedido['status']],
                                         ),
-                                        child: Center(
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  // Coluna central: nome do produto + status
+                                  Expanded(
+                                    flex: 2,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          primeiroProduto.isNotEmpty
+                                              ? primeiroProduto
+                                              : 'Produto não informado',
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            color: Colors.black87,
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                _statusColors[pedido['status']]
+                                                    ?.withOpacity(0.1),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
                                           child: Text(
-                                            '#${pedido['cod_venda']}',
+                                            _statusMap[pedido['status']]!,
                                             style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
                                               color:
                                                   _statusColors[pedido['status']],
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              primeiroProduto.isNotEmpty
-                                                  ? 'Pedido #${pedido['cod_venda']} - $primeiroProduto'
-                                                  : 'Pedido #${pedido['cod_venda']}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 16,
-                                                color: Colors.black87,
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 4,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    _statusColors[pedido['status']]
-                                                        ?.withOpacity(0.1),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                _statusMap[pedido['status']]!,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color:
-                                                      _statusColors[pedido['status']],
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 120,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              'R\$${double.parse(pedido['valor_total_pedido'].toString()).toStringAsFixed(2)}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 18,
-                                                color: Colors.green,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            if (pedido['local'] != null)
-                                              Text(
-                                                pedido['local'].toString(),
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.grey.shade600,
-                                                ),
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.end,
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Divider(
-                                    color: Colors.grey.shade200,
-                                    height: 1,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (pedido['nome_cliente'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Row(
-                                        children: [
-                                          const Text(
-                                            'Cliente: ',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.black87,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              pedido['nome_cliente'].toString(),
-                                              style: const TextStyle(
-                                                color: Colors.black87,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                      ],
                                     ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  // Coluna direita: valor + local (USANDO ConstrainedBox)
                                   Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      // Linha 1: Data de Consumo
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.restaurant,
-                                            size: 14,
-                                            color: Colors.grey.shade600,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Consumo: ${_formatarData(pedido['data_pedido'].toString())}',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey.shade700,
-                                            ),
-                                          ),
-                                        ],
+                                      Text(
+                                        'R\$ ${double.parse(pedido['valor_total_pedido'].toString()).toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: Colors.green,
+                                        ),
                                       ),
                                       const SizedBox(height: 4),
-
-                                      // Linha 2: Data de Venda + Hora
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.receipt,
-                                            size: 14,
-                                            color: Colors.grey.shade600,
+                                      if (pedido['local'] != null &&
+                                          pedido['local'].toString().isNotEmpty)
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 150,
                                           ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Venda: ${_formatarData(pedido['data_venda'].toString())}',
+                                          child: Text(
+                                            pedido['local'].toString(),
                                             style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey.shade700,
+                                              fontSize: 12,
+                                              color: Colors.grey.shade600,
                                             ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.right,
                                           ),
-                                          const SizedBox(width: 12),
-                                          Icon(
-                                            Icons.access_time,
-                                            size: 14,
-                                            color: Colors.grey.shade600,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            _formatarHora(pedido['hora']),
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey.shade700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
-                                  if (pedido['produtos_nomes'] != null &&
-                                      pedido['produtos_nomes']
-                                          .toString()
-                                          .isNotEmpty)
-                                    Container(
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'Produtos:',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 13,
-                                              color: Colors.black87,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                              color: Colors.grey.shade50,
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              border: Border.all(
-                                                color: Colors.grey.shade200,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              pedido['produtos_nomes']
-                                                  .toString(),
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: Colors.grey.shade800,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.shopping_bag,
-                                        size: 14,
-                                        color: Colors.blue,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '${pedido['total_itens']} itens',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: Colors.black87,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Icon(
-                                        Icons.format_list_numbered,
-                                        size: 14,
-                                        color: Colors.purple,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '${pedido['total_quantidade']} unidades',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: Colors.black87,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-
-                                  const SizedBox(height: 16),
-
-                                  // Linha com duas seções de fotos lado a lado
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      // Coluna Fotos Sta Fé
-                                      Expanded(
-                                        child: _buildSecaoFotosLadoALado(
-                                          titulo: 'Imagem Sta Fé',
-                                          imagens: [
-                                            if (pedido['imagem_pedido'] != null)
-                                              _decodificarImagem(
-                                                pedido['imagem_pedido']
-                                                    .toString(),
-                                              ),
-                                            if (pedido['imagem_pedido_2'] !=
-                                                null)
-                                              _decodificarImagem(
-                                                pedido['imagem_pedido_2']
-                                                    .toString(),
-                                              ),
-                                            if (pedido['imagem_pedido_3'] !=
-                                                null)
-                                              _decodificarImagem(
-                                                pedido['imagem_pedido_3']
-                                                    .toString(),
-                                              ),
-                                          ].whereType<Uint8List>().toList(),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      // Coluna Fotos Cliente
-                                      Expanded(
-                                        child: _buildSecaoFotosLadoALado(
-                                          titulo: 'Imagem Cliente',
-                                          imagens: [
-                                            if (pedido['imagem_cliente'] !=
-                                                null)
-                                              _decodificarImagem(
-                                                pedido['imagem_cliente']
-                                                    .toString(),
-                                              ),
-                                          ].whereType<Uint8List>().toList(),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-
-                                  const SizedBox(height: 12),
                                 ],
                               ),
                             ),

@@ -55,11 +55,7 @@ class _HomePageState extends State<HomePage> {
               activeIcon: Icon(Icons.shopping_bag),
               label: 'Pedido',
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.restaurant_menu_outlined),
-              activeIcon: Icon(Icons.restaurant_menu),
-              label: 'Cardápio',
-            ),
+            // Item "Cardápio" removido
             BottomNavigationBarItem(
               icon: Icon(Icons.history_outlined),
               activeIcon: Icon(Icons.history),
@@ -81,11 +77,9 @@ class _HomePageState extends State<HomePage> {
       case 0:
         return const PedidoPage();
       case 1:
-        return const Center(child: Text('Cardápio'));
+        return const HistoricoPage(); // agora índice 1
       case 2:
-        return const HistoricoPage(); // Nova página de Histórico
-      case 3:
-        return ConfiguracoesPage(); // REMOVIDO 'const' → resolve o erro
+        return ConfiguracoesPage(); // agora índice 2
       default:
         return const Center(child: Text('Página não encontrada'));
     }
